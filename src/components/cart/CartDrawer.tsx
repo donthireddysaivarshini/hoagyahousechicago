@@ -155,9 +155,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           ) : (
             <ul className="cart-drawer__list">
               {items.map((it) => {
+                const lineKey = it.cartKey || it.id;
                 const itemTotal = (it.numericPrice || 0) * it.quantity;
                 return (
-                  <li key={it.id} className="cart-item">
+                  <li key={lineKey} className="cart-item">
                     <img
                       src={resolveMediaUrl(it.img)}
                       alt={it.name}
@@ -170,7 +171,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <button
                           type="button"
                           className="cart-item__remove"
-                          onClick={() => removeFromCart(it.id)}
+                          onClick={() => removeFromCart(lineKey)}
                           aria-label={`Remove ${it.name}`}
                         >
                           <svg
@@ -215,7 +216,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <button
                             type="button"
                             className="cart-item__qty-btn"
-                            onClick={() => updateQuantity(it.id, it.quantity - 1)}
+                            onClick={() => updateQuantity(lineKey, it.quantity - 1)}
                             aria-label="Decrease quantity"
                           >
                             -
@@ -224,7 +225,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <button
                             type="button"
                             className="cart-item__qty-btn"
-                            onClick={() => updateQuantity(it.id, it.quantity + 1)}
+                            onClick={() => updateQuantity(lineKey, it.quantity + 1)}
                             aria-label="Increase quantity"
                           >
                             +

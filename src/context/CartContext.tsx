@@ -18,11 +18,24 @@ export interface CartItem {
   modifierIds?: number[];
 }
 
+export function buildCartLineKey(item: {
+  id: string;
+  variantId?: number;
+  modifierIds?: number[];
+  selectedOptions?: string[];
+}): string {
+  const mods =
+    item.modifierIds && item.modifierIds.length > 0
+      ? [...item.modifierIds].sort((a, b) => a - b).join(",")
+      : (item.selectedOptions || []).slice().sort().join("|");
+  return `${item.id}::v=${item.variantId ?? 0}::m=${mods}`;
+}
+
 interface CartContextType {
   items: CartItem[];
   addToCart: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  removeFromCart: (id: string) => void;
-  updateQuantity: (id: string, qty: number) => void;
+  removeFromCart: (cartKeyOrId: string) => void;
+  updateQuantity: (cartKeyOrId: string, qty: number) => void;
   clearCart: () => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
@@ -41,7 +54,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window === "undefined") return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed: CartItem[] = JSON.parse(saved);
+      return parsed.map((it) => ({
+        ...it,
+        cartKey: it.cartKey || buildCartLineKey(it),
+      }));
     } catch {
       return [];
     }
@@ -66,30 +84,37 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addToCart = (newItem: Omit<CartItem, "quantity">, addQty: number = 1) => {
+    const key = newItem.cartKey || buildCartLineKey(newItem);
     setItems((prev) => {
-      const existing = prev.find((it) => it.id === newItem.id);
+      const existing = prev.find((it) => (it.cartKey || it.id) === key);
       if (existing) {
         return prev.map((it) =>
-          it.id === newItem.id ? { ...it, quantity: it.quantity + addQty } : it
+          (it.cartKey || it.id) === key ? { ...it, quantity: it.quantity + addQty } : it
         );
       }
-      return [...prev, { ...newItem, quantity: addQty }];
+      return [...prev, { ...newItem, cartKey: key, quantity: addQty }];
     });
     showToast(`Added ${newItem.name} to cart`);
   };
 
-  const removeFromCart = (id: string) => {
-    setItems((prev) => prev.filter((it) => it.id !== id));
+  const removeFromCart = (cartKeyOrId: string) => {
+    setItems((prev) =>
+      prev.filter((it) => it.cartKey !== cartKeyOrId && it.id !== cartKeyOrId)
+    );
   };
 
-  const updateQuantity = (id: string, qty: number) => {
+  const updateQuantity = (cartKeyOrId: string, qty: number) => {
     if (qty <= 0) {
-      removeFromCart(id);
+      removeFromCart(cartKeyOrId);
       return;
     }
-    setItems((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, quantity: qty } : it))
-    );
+    setItems((prev) => {
+      const matchByKey = prev.some((it) => it.cartKey === cartKeyOrId);
+      return prev.map((it) => {
+        const matches = matchByKey ? it.cartKey === cartKeyOrId : it.id === cartKeyOrId;
+        return matches ? { ...it, quantity: qty } : it;
+      });
+    });
   };
 
   const clearCart = () => {

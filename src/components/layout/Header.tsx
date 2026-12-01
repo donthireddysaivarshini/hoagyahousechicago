@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import siteData from "../../data/siteData.json";
+import { useCart } from "../../context/CartContext";
 import FullScreenNavMenu from "./FullScreenNavMenu";
 
 interface HeaderProps {
@@ -25,6 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [isSticky, setIsSticky] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
+  const { totalCount, setIsCartOpen } = useCart();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -106,19 +108,20 @@ export const Header: React.FC<HeaderProps> = ({
             </a>
           </div>
 
-          {/* Right Corner: Order Online CTA + Hamburger Nav Button */}
+          {/* Right Corner: Visible Cart Button (Homepage + Menu) + Order Online CTA + Hamburger Nav */}
           <div className="site-header__right">
-            {/* Order Online Action Button linking to Ordering Options */}
+            {/* Persistent Header Cart Icon with Live Count Badge */}
             <button
               type="button"
-              className="site-header__order-btn"
-              onClick={onOpenOrderModal}
-              aria-label="Order Online on DoorDash or Uber Eats"
+              className="site-header__cart-btn"
+              onClick={() => setIsCartOpen(true)}
+              aria-label={`Open shopping cart with ${totalCount} items`}
+              title="View Your Cart"
             >
-              <span className="site-header__order-icon" aria-hidden="true">
+              <span className="site-header__cart-icon-wrap" aria-hidden="true">
                 <svg
-                  width="15"
-                  height="15"
+                  width="16"
+                  height="16"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -130,7 +133,20 @@ export const Header: React.FC<HeaderProps> = ({
                   <circle cx="20" cy="21" r="1" />
                   <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
                 </svg>
+                {totalCount > 0 && (
+                  <span className="site-header__cart-badge">{totalCount}</span>
+                )}
               </span>
+              <span className="site-header__order-text-desktop">Cart</span>
+            </button>
+
+            {/* Order Online External Delivery Options */}
+            <button
+              type="button"
+              className="site-header__order-btn"
+              onClick={onOpenOrderModal}
+              aria-label="Order Online on DoorDash or Uber Eats"
+            >
               <span className="site-header__order-text-desktop">Order Online</span>
               <span className="site-header__order-text-mobile">Order</span>
             </button>

@@ -467,7 +467,8 @@ svg {
 }
 
 @media (max-width: 600px) {
-  .site-header__order-btn {
+  .site-header__order-btn,
+  .site-header__cart-btn {
     padding: 7px 11px;
     font-size: 0.78rem;
     gap: 6px;

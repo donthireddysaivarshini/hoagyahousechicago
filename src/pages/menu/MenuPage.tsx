@@ -24,6 +24,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory);
   const [activeSubCategory, setActiveSubCategory] = useState<string>(initialSubCategory);
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(12);
   const [categories, setCategories] = useState(staticCategories);
@@ -133,12 +134,12 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
     setActiveSubCategory(initialSubCategory || "");
   }, [initialCategory, initialSubCategory]);
 
-  // Reset to page 1 whenever category changes
+  // Reset to page 1 whenever category or search query changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, activeSubCategory]);
+  }, [activeCategory, activeSubCategory, searchQuery]);
 
-  // Filter items by category (and optional sub_category filter from Homepage showcase cards)
+  // Filter items by category, optional sub_category filter, and search query
   const filteredItems = useMemo(() => {
     let list =
       activeCategory === "all"
@@ -155,8 +156,17 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
         );
       }
     }
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (it) =>
+          it.name.toLowerCase().includes(q) ||
+          (it.subCategory && it.subCategory.toLowerCase().includes(q)) ||
+          (it.details && it.details.toLowerCase().includes(q))
+      );
+    }
     return list;
-  }, [activeCategory, activeSubCategory, allItems]);
+  }, [activeCategory, activeSubCategory, searchQuery, allItems]);
 
   // Dynamic pagination calculations
   const totalItems = filteredItems.length;
@@ -209,16 +219,21 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   const currentCatObj = categories.find((c) => c.id === activeCategory);
   const activeTitle = currentCatObj ? currentCatObj.name : "All Products";
 
-  // Quick lookup for cart quantities
+  // Quick lookup for cart quantities (accumulating across customized variants)
   const cartQtyMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const it of cartItems) {
-      map.set(it.id, it.quantity);
+      map.set(it.id, (map.get(it.id) || 0) + it.quantity);
     }
     return map;
   }, [cartItems]);
 
   const handleAdd = (it: ExtendedMenuItem) => {
+    // If product has multiple size variants or required options without defaults, open customization modal
+    if ((it.variants && it.variants.length > 1) || (it.modifierGroups && it.modifierGroups.some((g) => g.isRequired))) {
+      handleOpenDetail(it);
+      return;
+    }
     addToCart({
       id: it.id,
       productId: it.productId,
@@ -226,7 +241,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
       name: it.name,
       price: it.price,
       numericPrice: it.numericPrice,
-      details: it.details,
+      details: it.shortDescription || it.details,
       img: it.img,
       category: it.category,
     });
@@ -288,31 +303,113 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
 
         {/* Right Column: Products Display */}
         <main className="menu-content" ref={contentTopRef}>
-          {/* Section Header */}
-          <div className="menu-content__header">
+          {/* Section Header + Menu Search */}
+          <div className="menu-content__header" style={{ flexWrap: "wrap" }}>
             <div>
               <h1 className="menu-content__title">{activeTitle}</h1>
             </div>
-            <span className="menu-content__counter">
-              {totalItems > 0 && totalPages > 1
-                ? `Showing ${startIndex + 1}–${endIndex} of ${totalItems} items`
-                : `${totalItems} ${totalItems === 1 ? "item" : "items"}`}
-            </span>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                flexWrap: "wrap",
+                marginLeft: "auto",
+              }}
+            >
+              {/* Search Bar */}
+              <div
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  alignItems: "center",
+                  minWidth: "230px",
+                  flex: "1 1 240px",
+                }}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#78716c"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{ position: "absolute", left: "12px", pointerEvents: "none" }}
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="search"
+                  id="menuSearchInput"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search menu items..."
+                  aria-label="Search menu items"
+                  style={{
+                    width: "100%",
+                    padding: "9px 32px 9px 36px",
+                    borderRadius: "999px",
+                    border: "1px solid rgba(28, 21, 16, 0.16)",
+                    background: "#ffffff",
+                    color: "#18120e",
+                    fontSize: "0.86rem",
+                    outline: "none",
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    style={{
+                      position: "absolute",
+                      right: "10px",
+                      background: "transparent",
+                      border: "none",
+                      color: "#78716c",
+                      fontSize: "1rem",
+                      cursor: "pointer",
+                      lineHeight: 1,
+                      padding: "2px 4px",
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              <span className="menu-content__counter">
+                {totalItems > 0 && totalPages > 1
+                  ? `Showing ${startIndex + 1}–${endIndex} of ${totalItems} items`
+                  : `${totalItems} ${totalItems === 1 ? "item" : "items"}`}
+              </span>
+            </div>
           </div>
 
-          {/* Product Grid / Row-wise Items (Matching reference) */}
+          {/* Product Grid / Row-wise Items */}
           {filteredItems.length === 0 ? (
             <div className="menu-empty-state">
               <p className="menu-empty-state__title">No items found</p>
               <p className="menu-empty-state__sub">
-                No items available in this category.
+                {searchQuery
+                  ? `No menu items matched "${searchQuery}".`
+                  : "No items available in this category."}
               </p>
               <button
                 type="button"
                 className="menu-empty-state__reset"
-                onClick={() => setActiveCategory("all")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setActiveCategory("all");
+                  setActiveSubCategory("");
+                }}
               >
-                View All Items
+                {searchQuery ? "Clear Search & View All" : "View All Items"}
               </button>
             </div>
           ) : (

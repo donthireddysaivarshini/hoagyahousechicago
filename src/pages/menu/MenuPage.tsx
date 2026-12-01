@@ -58,11 +58,17 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
             name: p.name,
             category: p.categorySlug || p.category,
             subCategory: p.subCategory,
+            shortDescription: p.shortDescription,
             details: p.details,
+            description: p.description,
+            highlights: p.highlights,
+            dietaryNotes: p.dietaryNotes,
             price: p.price,
             numericPrice: p.numericPrice,
             img: p.img,
             images: p.images || [],
+            variants: p.variants || [],
+            modifierGroups: p.modifierGroups || [],
           }));
           setAllItems(mappedItems);
         }
@@ -84,19 +90,29 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleModalAddToCart = (it: ExtendedMenuItem, qty: number, options: string[]) => {
+  const handleModalAddToCart = (
+    it: ExtendedMenuItem,
+    qty: number,
+    options: string[],
+    meta?: { variantId?: number; variantName?: string; modifierIds?: number[]; unitPrice?: number }
+  ) => {
+    const finalUnit = meta?.unitPrice ?? it.numericPrice;
+    const displayName = meta?.variantName ? `${it.name} (${meta.variantName})` : it.name;
     for (let i = 0; i < qty; i++) {
       addToCart({
         id: it.id,
         productId: it.productId,
         slug: it.slug,
-        name: it.name,
-        price: it.price,
-        numericPrice: it.numericPrice,
-        details: it.details,
+        variantId: meta?.variantId,
+        variantName: meta?.variantName,
+        name: displayName,
+        price: `$${finalUnit.toFixed(2)}`,
+        numericPrice: finalUnit,
+        details: it.shortDescription || it.details,
         img: it.img,
         category: it.category,
         selectedOptions: options,
+        modifierIds: meta?.modifierIds || [],
       });
     }
   };

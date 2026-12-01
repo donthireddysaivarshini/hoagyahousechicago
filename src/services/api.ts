@@ -28,12 +28,25 @@ export interface APICategory {
   itemCount: number;
 }
 
-export interface APIModifierOption {
+export interface APIProductVariant {
   id: number;
   name: string;
   priceCents: number;
+  numericPrice: number;
+  formattedPrice: string;
+  isDefault: boolean;
+  isAvailable: boolean;
+  sortOrder: number;
+}
+
+export interface APIModifierOption {
+  id: number;
+  name: string;
+  imageUrl?: string;
+  priceCents: number;
   priceAdjustment: number;
   formattedPrice: string;
+  isDefault?: boolean;
   isAvailable: boolean;
 }
 
@@ -56,14 +69,22 @@ export interface APIProduct {
   categorySlug: string;
   categoryName?: string;
   subCategory?: string;
+  shortDescription?: string;
   details?: string;
+  description?: string;
+  highlights?: string[];
+  ingredients?: string;
+  dietaryNotes?: string;
+  prepTimeMinutes?: number;
   price: string;
   numericPrice: number;
   price_cents: number;
   img: string;
   images?: Array<{ id: number; url: string; altText?: string; isPrimary?: boolean; sortOrder?: number }>;
+  variants?: APIProductVariant[];
   isInStock: boolean;
   isPopular?: boolean;
+  isHalalCertified?: boolean;
   modifierGroups?: APIModifierGroup[];
 }
 
@@ -182,6 +203,7 @@ export async function getProductDetail(lookup: number | string): Promise<APIProd
 export async function calculateCart(payload: {
   items: Array<{
     productId: number | string;
+    variantId?: number;
     name?: string;
     quantity: number;
     selectedOptions?: string[];
@@ -222,6 +244,7 @@ export async function createCheckoutOrder(orderData: {
   order_notes?: string;
   items: Array<{
     productId: number | string;
+    variantId?: number;
     name?: string;
     quantity: number;
     selectedOptions?: string[];

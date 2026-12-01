@@ -2,8 +2,11 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 
 export interface CartItem {
   id: string;
+  cartKey?: string;
   productId?: number;
   slug?: string;
+  variantId?: number;
+  variantName?: string;
   name: string;
   price: string;
   numericPrice: number;

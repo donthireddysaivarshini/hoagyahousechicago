@@ -68,6 +68,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     () =>
       items.map((it) => ({
         productId: it.productId || it.slug || it.id,
+        variantId: it.variantId,
         name: it.name,
         quantity: it.quantity,
         selectedOptions: it.selectedOptions || [],

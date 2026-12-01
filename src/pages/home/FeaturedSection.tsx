@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import { HomepageCategoryCardData, resolveMediaUrl } from "../../services/api";
 import "../../styles/featured-section.css";
 
 interface CardParticle {
@@ -18,6 +19,7 @@ interface CardParticle {
 
 interface CategoryCardItem {
   id: string;
+  targetSubCategory?: string;
   nameLine1: string;
   nameLine2: string;
   fullName: string;
@@ -134,15 +136,21 @@ const CATEGORY_CARDS: CategoryCardItem[] = [
 ];
 
 interface FeaturedSectionProps {
-  onNavigateToMenu?: (categoryId?: string) => void;
+  onNavigateToMenu?: (categoryId?: string, subCategoryFilter?: string) => void;
+  cards?: HomepageCategoryCardData[];
 }
 
-export const FeaturedSection: React.FC<FeaturedSectionProps> = ({ onNavigateToMenu }) => {
+export const FeaturedSection: React.FC<FeaturedSectionProps> = ({
+  onNavigateToMenu,
+  cards,
+}) => {
   const sectionRef = useRef<HTMLElement>(null);
+  const displayCards: CategoryCardItem[] =
+    cards && cards.length > 0 ? cards : CATEGORY_CARDS;
 
-  const handleClickCategory = (catId: string) => {
+  const handleClickCategory = (catId: string, subCategory?: string) => {
     if (onNavigateToMenu) {
-      onNavigateToMenu(catId);
+      onNavigateToMenu(catId, subCategory);
     }
   };
 
@@ -159,18 +167,18 @@ export const FeaturedSection: React.FC<FeaturedSectionProps> = ({ onNavigateToMe
 
       {/* Categories Poster Grid (2-2 on mobile, 4-4 from tablet to desktop) */}
       <div className="feat-section__grid">
-        {CATEGORY_CARDS.map((cat, idx) => (
+        {displayCards.map((cat, idx) => (
           <article
             key={`${cat.id}-${idx}`}
             className="feat-poster-card"
             data-index={idx}
-            onClick={() => handleClickCategory(cat.id)}
+            onClick={() => handleClickCategory(cat.id, cat.targetSubCategory)}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                handleClickCategory(cat.id);
+                handleClickCategory(cat.id, cat.targetSubCategory);
               }
             }}
             aria-label={`Explore ${cat.fullName} Category`}
@@ -217,7 +225,7 @@ export const FeaturedSection: React.FC<FeaturedSectionProps> = ({ onNavigateToMe
                       />
                     ) : (
                       <img
-                        src={`/${p.src}`}
+                        src={resolveMediaUrl(p.src)}
                         alt=""
                         className="feat-poster-particle feat-poster-particle--img"
                         style={particleStyle}
@@ -232,7 +240,7 @@ export const FeaturedSection: React.FC<FeaturedSectionProps> = ({ onNavigateToMe
             {/* Center/Bottom Isolated Cutout Food Render */}
             <div className="feat-poster-card__visual">
               <img
-                src={`/${cat.img}`}
+                src={resolveMediaUrl(cat.img)}
                 alt={cat.fullName}
                 className="feat-poster-card__img"
                 loading="eager"

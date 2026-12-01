@@ -309,3 +309,62 @@ export async function logoutUser(): Promise<any> {
   }
   return apiRequest("/auth/logout/", { method: "POST" });
 }
+
+// ----------------- HOMEPAGE CMS -----------------
+export interface HomepageCategoryCardData {
+  id: string;
+  targetSubCategory?: string;
+  nameLine1: string;
+  nameLine2: string;
+  fullName: string;
+  img: string;
+  particles: any[];
+  displayOrder: number;
+}
+
+export interface HomepageContentPayload {
+  siteSettings: {
+    brand_name: string;
+    tagline: string;
+    phone_display: string;
+    phone_href: string;
+    email: string;
+    address_line: string;
+    mon_thu_hours: string;
+    fri_sat_hours: string;
+    sunday_hours: string;
+    doordash_url: string;
+    ubereats_url: string;
+  } | null;
+  hero: {
+    badge_text: string;
+    heading_lead: string;
+    heading_accent: string;
+    subtext: string;
+    heroImageUrl: string;
+    primary_cta_label: string;
+    secondary_cta_label: string;
+    trust_pills: string[];
+  } | null;
+  about: {
+    eyebrow: string;
+    heading: string;
+    description: string;
+    aboutImageUrl: string;
+    highlights: string[];
+    closing_quote: string;
+  } | null;
+  homepageCategories: HomepageCategoryCardData[];
+  banners: Array<{
+    id: number;
+    title: string;
+    message: string;
+    imageUrl: string;
+    cta_label: string;
+    cta_link: string;
+  }>;
+}
+
+export async function getHomepageContent(): Promise<HomepageContentPayload> {
+  return apiRequest<HomepageContentPayload>("/content/homepage/");
+}

@@ -105,6 +105,7 @@ const AppContent: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>(initialRoute.view);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>("");
   const [currentPlacedOrder, setCurrentPlacedOrder] = useState<PlacedOrderData | null>(null);
   const [isNavSweeping, setIsNavSweeping] = useState(false);
   const pendingNavRef = useRef<(() => void) | null>(null);
@@ -150,10 +151,11 @@ const AppContent: React.FC = () => {
 
   // Client-side Page Sweep Transition Orchestrator (Only for client-side pages; skips admin)
   const executeClientTransition = useCallback(
-    (targetView: ViewType, categoryToSet?: string) => {
+    (targetView: ViewType, categoryToSet?: string, subCategoryToSet?: string) => {
       // 1. If target or current URL is an admin page, BYPASS transition completely!
       if (isAdminRoute(targetView) || isAdminRoute()) {
-        if (categoryToSet) setSelectedCategory(categoryToSet);
+        if (categoryToSet !== undefined) setSelectedCategory(categoryToSet);
+        if (subCategoryToSet !== undefined) setSelectedSubCategory(subCategoryToSet);
         setCurrentView(targetView);
         resetScrollToTop(true);
         return;
@@ -161,7 +163,8 @@ const AppContent: React.FC = () => {
 
       // 2. If navigating to the already active view, smooth scroll to top without curtain
       if (currentView === targetView) {
-        if (categoryToSet) setSelectedCategory(categoryToSet);
+        if (categoryToSet !== undefined) setSelectedCategory(categoryToSet);
+        if (subCategoryToSet !== undefined) setSelectedSubCategory(subCategoryToSet);
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
@@ -172,7 +175,8 @@ const AppContent: React.FC = () => {
       // 4. Trigger smooth client-side SweepTransition
       setIsNavSweeping(true);
       pendingNavRef.current = () => {
-        if (categoryToSet) setSelectedCategory(categoryToSet);
+        if (categoryToSet !== undefined) setSelectedCategory(categoryToSet);
+        if (subCategoryToSet !== undefined) setSelectedSubCategory(subCategoryToSet);
         setCurrentView(targetView);
         resetScrollToTop(true);
       };
@@ -280,13 +284,13 @@ const AppContent: React.FC = () => {
   }, [executeClientTransition]);
 
   const navigateToMenu = useCallback(
-    (category?: string) => {
+    (category?: string, subCategoryFilter?: string) => {
       if (window.location.pathname !== "/" && window.location.pathname !== "/menu") {
         window.history.pushState(null, "", "/menu");
       } else if (window.location.hash !== "#menu") {
         window.location.hash = "menu";
       }
-      executeClientTransition("menu", category || "all");
+      executeClientTransition("menu", category || "all", subCategoryFilter || "");
     },
     [executeClientTransition]
   );
@@ -405,6 +409,7 @@ const AppContent: React.FC = () => {
           <MenuPage
             onBackToHome={navigateToHome}
             initialCategory={selectedCategory}
+            initialSubCategory={selectedSubCategory}
           />
         </div>
 

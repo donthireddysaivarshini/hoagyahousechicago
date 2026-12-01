@@ -9,6 +9,7 @@ import "../../styles/main-menu.css";
 interface MainMenuPageProps {
   onBackToHome: () => void;
   initialCategory?: string;
+  initialSubCategory?: string;
 }
 
 export interface ExtendedMenuItem extends MenuItemData {
@@ -19,8 +20,10 @@ export interface ExtendedMenuItem extends MenuItemData {
 export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   onBackToHome: _onBackToHome,
   initialCategory = "all",
+  initialSubCategory = "",
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory);
+  const [activeSubCategory, setActiveSubCategory] = useState<string>(initialSubCategory);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(12);
   const [categories, setCategories] = useState(staticCategories);
@@ -111,20 +114,33 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
     if (initialCategory) {
       setActiveCategory(initialCategory);
     }
-  }, [initialCategory]);
+    setActiveSubCategory(initialSubCategory || "");
+  }, [initialCategory, initialSubCategory]);
 
   // Reset to page 1 whenever category changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory]);
+  }, [activeCategory, activeSubCategory]);
 
-  // Filter items by category
+  // Filter items by category (and optional sub_category filter from Homepage showcase cards)
   const filteredItems = useMemo(() => {
-    if (activeCategory === "all") {
-      return allItems;
+    let list =
+      activeCategory === "all"
+        ? allItems
+        : allItems.filter((it) => it.category === activeCategory);
+    if (activeSubCategory) {
+      const allowed = activeSubCategory
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      if (allowed.length > 0) {
+        list = list.filter(
+          (it) => it.subCategory && allowed.includes(it.subCategory.toLowerCase())
+        );
+      }
     }
-    return allItems.filter((it) => it.category === activeCategory);
-  }, [activeCategory, allItems]);
+    return list;
+  }, [activeCategory, activeSubCategory, allItems]);
 
   // Dynamic pagination calculations
   const totalItems = filteredItems.length;
@@ -218,6 +234,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
                       className={`menu-category-btn ${isActive ? "is-active" : ""}`}
                       onClick={() => {
                         setActiveCategory(cat.id);
+                        setActiveSubCategory("");
                         scrollMenuToTop(true);
                       }}
                     >

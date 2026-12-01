@@ -1,4 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useAuth, type SavedAddressItem } from "../../context/AuthContext";
+import {
+  createSavedAddress,
+  deleteSavedAddress,
+  listSavedAddresses,
+  updateProfileAPI,
+} from "../../services/api";
 import "../../styles/customer-pages.css";
 
 interface ProfilePageProps {
@@ -12,16 +19,147 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onNavigateOrders,
   onLogout,
 }) => {
-  const [name, setName] = useState("Alex Morgan");
-  const [email] = useState("alex.morgan@example.com");
-  const [phone, setPhone] = useState("(773) 891-2416");
-  const [address, setAddress] = useState("7116 S Yates Blvd, Apt 3B, Chicago, IL 60649");
-  const [isSavedToast, setIsSavedToast] = useState(false);
+  const { user, refreshUser, logout } = useAuth();
 
-  const handleSave = (e: React.FormEvent) => {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
+
+  // New / quick delivery address entry
+  const [addrLabel, setAddrLabel] = useState("Home");
+  const [street, setStreet] = useState("");
+  const [apt, setApt] = useState("");
+  const [zipCode, setZipCode] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSavedToast, setIsSavedToast] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setName(user.full_name || "");
+    setPhone(user.phone_number || "");
+    if (Array.isArray(user.saved_addresses)) {
+      setSavedAddresses(user.saved_addresses);
+      const def =
+        user.saved_addresses.find((a) => a.is_default) || user.saved_addresses[0];
+      if (def && !street) {
+        setStreet(def.street_address || "");
+        setApt(def.apartment_suite || "");
+        setZipCode(def.postal_code || "");
+      }
+    }
+    listSavedAddresses()
+      .then((rows) => {
+        if (Array.isArray(rows)) setSavedAddresses(rows);
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const email = user?.email || "";
+  const initials = useMemo(() => {
+    const src = (name || email || "HH").trim();
+    const parts = src.split(/\s+/);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase();
+  }, [name, email]);
+
+  const showToast = (msg: string) => {
+    setIsSavedToast(msg);
+    setTimeout(() => setIsSavedToast(null), 3200);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSavedToast(true);
-    setTimeout(() => setIsSavedToast(false), 2800);
+    setProfileError(null);
+    setIsSaving(true);
+    try {
+      await updateProfileAPI({
+        full_name: name.trim(),
+        phone_number: phone.trim(),
+      });
+
+      const trimmedStreet = street.trim();
+      const trimmedZip = zipCode.trim();
+      const matchingExisting = savedAddresses.some(
+        (a) =>
+          a.street_address.toLowerCase() === trimmedStreet.toLowerCase() &&
+          a.postal_code === trimmedZip
+      );
+      if (trimmedStreet && trimmedZip && !matchingExisting && savedAddresses.length < 3) {
+        await createSavedAddress({
+          label: addrLabel.trim() || "Home",
+          street_address: trimmedStreet,
+          apartment_suite: apt.trim(),
+          city: "Chicago",
+          state: "IL",
+          postal_code: trimmedZip,
+          is_default: savedAddresses.length === 0,
+        });
+      }
+
+      const freshAddrs = await listSavedAddresses().catch(() => savedAddresses);
+      setSavedAddresses(freshAddrs);
+      await refreshUser();
+      showToast("Profile preferences updated successfully.");
+    } catch (err: any) {
+      setProfileError(err?.message || "Could not update your profile. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleAddAddress = async () => {
+    if (!street.trim() || !zipCode.trim()) {
+      setProfileError("Please enter both a Chicago street address and ZIP code.");
+      return;
+    }
+    if (savedAddresses.length >= 3) {
+      setProfileError("Maximum 3 saved addresses allowed. Remove an existing address first.");
+      return;
+    }
+    setProfileError(null);
+    setIsSaving(true);
+    try {
+      await createSavedAddress({
+        label: addrLabel.trim() || "Home",
+        street_address: street.trim(),
+        apartment_suite: apt.trim(),
+        city: "Chicago",
+        state: "IL",
+        postal_code: zipCode.trim(),
+        is_default: savedAddresses.length === 0,
+      });
+      const freshAddrs = await listSavedAddresses();
+      setSavedAddresses(freshAddrs);
+      await refreshUser();
+      showToast("Saved address added.");
+    } catch (err: any) {
+      setProfileError(err?.message || "Could not save address.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteAddress = async (id: number) => {
+    setProfileError(null);
+    try {
+      await deleteSavedAddress(id);
+      const freshAddrs = await listSavedAddresses().catch(() =>
+        savedAddresses.filter((a) => a.id !== id)
+      );
+      setSavedAddresses(freshAddrs);
+      await refreshUser();
+      showToast("Saved address removed.");
+    } catch (err: any) {
+      setProfileError(err?.message || "Could not remove saved address.");
+    }
+  };
+
+  const handleSignOutClick = async () => {
+    await logout().catch(() => {});
+    onLogout();
   };
 
   return (
@@ -36,7 +174,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </p>
         </div>
 
-        {/* Success Toast with clean SVG check */}
         {isSavedToast && (
           <div className="profile-feedback-alert profile-feedback-alert--success" role="status">
             <svg
@@ -53,21 +190,49 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             >
               <polyline points="20 6 9 17 4 12" />
             </svg>
-            <span>Profile preferences updated successfully.</span>
+            <span>{isSavedToast}</span>
+          </div>
+        )}
+
+        {profileError && (
+          <div
+            className="profile-feedback-alert"
+            role="alert"
+            style={{
+              background: "rgba(239, 68, 68, 0.14)",
+              borderColor: "rgba(239, 68, 68, 0.45)",
+              color: "#fecaca",
+            }}
+          >
+            <span>{profileError}</span>
           </div>
         )}
 
         <div className="profile-grid">
           {/* Left Column: Member Card & Quick Navigation */}
           <aside className="profile-sidebar-card">
-            <div className="profile-avatar-wrap" aria-hidden="true">AM</div>
-            <h2 className="profile-name">{name}</h2>
+            <div className="profile-avatar-wrap" aria-hidden="true">
+              {user?.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={name || email}
+                  style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+                />
+              ) : (
+                initials
+              )}
+            </div>
+            <h2 className="profile-name">{name || "Hoagy House Member"}</h2>
             <div className="profile-email">{email}</div>
 
             <div className="profile-badge-row">
               <span className="profile-member-pill">
                 <span className="profile-member-dot" aria-hidden="true" />
-                <span>Hoagy House Member</span>
+                <span>
+                  {user?.order_count !== undefined
+                    ? `${user.order_count} Order${user.order_count === 1 ? "" : "s"}`
+                    : "Hoagy House Member"}
+                </span>
               </span>
             </div>
 
@@ -95,7 +260,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <button
                 type="button"
                 className="profile-signout-btn"
-                onClick={onLogout}
+                onClick={handleSignOutClick}
               >
                 Sign Out
               </button>
@@ -120,6 +285,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       type="text"
                       required
                       className="form-input"
+                      placeholder="Your full name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                     />
@@ -149,8 +315,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <input
                     id="prof-phone"
                     type="tel"
-                    required
                     className="form-input"
+                    placeholder="(773) 555-0199"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
@@ -159,19 +325,108 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
               {/* Group 3: Delivery Address */}
               <div className="profile-form-section">
-                <h3 className="profile-form-section-title">3. Delivery Address</h3>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="prof-address">
-                    Default Street Address (within 3-mile Chicago radius)
-                  </label>
-                  <input
-                    id="prof-address"
-                    type="text"
-                    required
-                    className="form-input"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                  />
+                <h3 className="profile-form-section-title">
+                  3. Saved Delivery Addresses ({savedAddresses.length}/3)
+                </h3>
+
+                {savedAddresses.length > 0 && (
+                  <div style={{ display: "grid", gap: "10px", marginBottom: "14px" }}>
+                    {savedAddresses.map((addr) => (
+                      <div
+                        key={addr.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "12px",
+                          padding: "10px 14px",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(255, 184, 52, 0.28)",
+                          background: "rgba(255, 255, 255, 0.03)",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "13px", color: "#ffb834" }}>
+                            {addr.label} {addr.is_default ? "· Default" : ""}
+                          </div>
+                          <div style={{ fontSize: "13px", color: "#e8e3dc" }}>
+                            {addr.street_address}
+                            {addr.apartment_suite ? `, ${addr.apartment_suite}` : ""}, {addr.city}, {addr.state} {addr.postal_code}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAddress(addr.id)}
+                          style={{
+                            background: "transparent",
+                            border: "1px solid rgba(255,255,255,0.2)",
+                            color: "#fca5a5",
+                            borderRadius: "6px",
+                            padding: "5px 10px",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="form-row two-col">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="prof-addr-label">Address Label</label>
+                    <input
+                      id="prof-addr-label"
+                      type="text"
+                      className="form-input"
+                      placeholder="Home / Work"
+                      value={addrLabel}
+                      onChange={(e) => setAddrLabel(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="prof-zip">Chicago ZIP Code</label>
+                    <input
+                      id="prof-zip"
+                      type="text"
+                      className="form-input"
+                      placeholder="60649"
+                      value={zipCode}
+                      onChange={(e) => setZipCode(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-row two-col" style={{ marginTop: "8px" }}>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="prof-address">
+                      Street Address (within 3-mile radius)
+                    </label>
+                    <input
+                      id="prof-address"
+                      type="text"
+                      className="form-input"
+                      placeholder="7116 S Yates Blvd"
+                      value={street}
+                      onChange={(e) => setStreet(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="prof-apt">Apt / Suite (Optional)</label>
+                    <input
+                      id="prof-apt"
+                      type="text"
+                      className="form-input"
+                      placeholder="Apt 3B"
+                      value={apt}
+                      onChange={(e) => setApt(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginTop: "10px" }}>
                   <span className="profile-zone-indicator">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffb834" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
@@ -179,6 +434,25 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     </svg>
                     <span>Eligible for Hoagy House 3-mile local Chicago delivery</span>
                   </span>
+                  {savedAddresses.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={handleAddAddress}
+                      disabled={isSaving}
+                      style={{
+                        background: "rgba(255, 184, 52, 0.14)",
+                        border: "1px solid rgba(255, 184, 52, 0.45)",
+                        color: "#ffb834",
+                        borderRadius: "8px",
+                        padding: "6px 12px",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      + Save Address
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -186,8 +460,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <button
                   type="submit"
                   className="profile-submit-btn"
+                  disabled={isSaving}
                 >
-                  Save Changes
+                  {isSaving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             </form>

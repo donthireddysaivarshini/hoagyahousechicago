@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import { requestGoogleOAuthToken } from "../../utils/googleAuth";
 import "../../styles/auth.css";
 
 export interface LoginPageProps {
@@ -14,28 +16,41 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onNavigateForgotPassword,
   onBackToStore,
 }) => {
-  const [email, setEmail] = useState("alex.morgan@example.com");
-  const [password, setPassword] = useState("••••••••••••");
+  const { loginWithEmail, loginWithGoogle } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await loginWithEmail(email, password);
       if (onSuccess) onSuccess();
-    }, 600);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Invalid email or password.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleGoogleSignIn = () => {
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
     setIsGoogleLoading(true);
-    setTimeout(() => {
-      setIsGoogleLoading(false);
+    try {
+      const token = await requestGoogleOAuthToken();
+      await loginWithGoogle(token);
       if (onSuccess) onSuccess();
-    }, 700);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Google sign-in failed.");
+    } finally {
+      setIsGoogleLoading(false);
+    }
   };
 
   return (
@@ -53,6 +68,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <p className="auth-subtitle-minimal">
         Sign in to your Hoagy House account to view past orders and saved delivery addresses.
       </p>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#b91c1c",
+            borderRadius: "8px",
+            padding: "10px 12px",
+            fontSize: "0.84rem",
+            marginBottom: "14px",
+            lineHeight: "1.4",
+          }}
+        >
+          {errorMsg}
+        </div>
+      )}
 
       {/* Styled Google Sign-In Action */}
       <div className="google-auth-wrapper">

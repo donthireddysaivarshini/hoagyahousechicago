@@ -19,6 +19,7 @@ const AdminLoginPage = React.lazy(() => import("./pages/admin/AdminLoginPage"));
 import Footer from "./components/layout/Footer";
 import OrderModal from "./components/common/OrderModal";
 import { CartProvider, useCart } from "./context/CartContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import CartDrawer from "./components/cart/CartDrawer";
 import ScrollToTopButton from "./components/common/ScrollToTopButton";
 
@@ -98,9 +99,11 @@ const resolveRouteFromLocation = (): {
 
 const AppContent: React.FC = () => {
   const initialRoute = resolveRouteFromLocation();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const [authInitialMode, setAuthInitialMode] = useState<
     "login" | "register" | "forgot-password" | "otp"
   >(initialRoute.authMode || "login");
+  const [redirectAfterLogin, setRedirectAfterLogin] = useState<ViewType | null>(null);
   const [isAdminAuthed, setIsAdminAuthed] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<ViewType>(initialRoute.view);
 
@@ -306,6 +309,10 @@ const AppContent: React.FC = () => {
 
   const navigateToAuth = useCallback(
     (mode: "login" | "register" | "forgot-password" | "otp" = "login") => {
+      if (isAuthenticated) {
+        executeClientTransition("profile");
+        return;
+      }
       setAuthInitialMode(mode);
       if (window.location.pathname !== "/" && window.location.pathname !== "/auth") {
         window.history.pushState(null, "", "/auth");
@@ -314,7 +321,7 @@ const AppContent: React.FC = () => {
       }
       executeClientTransition("auth");
     },
-    [executeClientTransition]
+    [executeClientTransition, isAuthenticated]
   );
 
   const navigateToCheckout = useCallback(() => {
@@ -351,13 +358,46 @@ const AppContent: React.FC = () => {
   }, [executeClientTransition]);
 
   const navigateToProfile = useCallback(() => {
+    if (!isAuthLoading && !isAuthenticated) {
+      setRedirectAfterLogin("profile");
+      setAuthInitialMode("login");
+      if (window.location.pathname !== "/" && window.location.pathname !== "/auth") {
+        window.history.pushState(null, "", "/auth");
+      } else if (window.location.hash !== "#auth") {
+        window.location.hash = "auth";
+      }
+      executeClientTransition("auth");
+      return;
+    }
     if (window.location.pathname !== "/" && window.location.pathname !== "/profile") {
       window.history.pushState(null, "", "/profile");
     } else if (window.location.hash !== "#profile") {
       window.location.hash = "profile";
     }
     executeClientTransition("profile");
-  }, [executeClientTransition]);
+  }, [executeClientTransition, isAuthLoading, isAuthenticated]);
+
+  useEffect(() => {
+    if (isAuthLoading) return;
+    if (currentView === "profile" && !isAuthenticated) {
+      setRedirectAfterLogin("profile");
+      setAuthInitialMode("login");
+      executeClientTransition("auth");
+    } else if (currentView === "auth" && isAuthenticated) {
+      const target =
+        redirectAfterLogin && redirectAfterLogin !== "auth"
+          ? redirectAfterLogin
+          : "profile";
+      setRedirectAfterLogin(null);
+      executeClientTransition(target);
+    }
+  }, [
+    currentView,
+    isAuthenticated,
+    isAuthLoading,
+    redirectAfterLogin,
+    executeClientTransition,
+  ]);
 
   return (
     <>
@@ -478,7 +518,14 @@ const AppContent: React.FC = () => {
         >
           <AuthPage
             initialMode={authInitialMode}
-            onSuccess={navigateToProfile}
+            onSuccess={() => {
+              const target =
+                redirectAfterLogin && redirectAfterLogin !== "auth"
+                  ? redirectAfterLogin
+                  : "profile";
+              setRedirectAfterLogin(null);
+              executeClientTransition(target);
+            }}
             onBackToStore={navigateToHome}
           />
         </div>
@@ -549,9 +596,11 @@ const AppContent: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <CartProvider>
-      <AppContent />
-    </CartProvider>
+    <AuthProvider>
+      <CartProvider>
+        <AppContent />
+      </CartProvider>
+    </AuthProvider>
   );
 };
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import {
   APIError,
   calculateCart,
@@ -36,14 +37,33 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onOrderSuccess,
 }) => {
   const { items, subtotal, clearCart } = useCart();
+  const { user } = useAuth();
 
   const [fulfillmentType, setFulfillmentType] = useState<"PICKUP" | "DELIVERY">("PICKUP");
-  const [customerName, setCustomerName] = useState("Alex Morgan");
-  const [customerEmail, setCustomerEmail] = useState("alex.morgan@example.com");
-  const [customerPhone, setCustomerPhone] = useState("(773) 891-2416");
-  const [deliveryAddress, setDeliveryAddress] = useState("7116 S Yates Blvd, Apt 3B");
-  const [deliveryZip, setDeliveryZip] = useState("60649");
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryZip, setDeliveryZip] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
+
+  useEffect(() => {
+    if (!user) return;
+    setCustomerName((prev) => prev || user.full_name || "");
+    setCustomerEmail((prev) => prev || user.email || "");
+    setCustomerPhone((prev) => prev || user.phone_number || "");
+    const defaultAddr =
+      user.saved_addresses?.find((a) => a.is_default) || user.saved_addresses?.[0];
+    if (defaultAddr) {
+      setDeliveryAddress((prev) =>
+        prev ||
+        [defaultAddr.street_address, defaultAddr.apartment_suite]
+          .filter(Boolean)
+          .join(", ")
+      );
+      setDeliveryZip((prev) => prev || defaultAddr.postal_code || "");
+    }
+  }, [user]);
 
   // Payment mock fields
   const [cardName, setCardName] = useState("Alex Morgan");

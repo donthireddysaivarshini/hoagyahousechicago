@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import { requestGoogleOAuthToken } from "../../utils/googleAuth";
 import "../../styles/auth.css";
 
 export interface RegisterPageProps {
@@ -12,29 +14,42 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   onNavigateLogin,
   onBackToStore,
 }) => {
-  const [name, setName] = useState("Alex Morgan");
-  const [email, setEmail] = useState("alex.morgan@example.com");
+  const { registerWithEmail, loginWithGoogle } = useAuth();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await registerWithEmail(email, password, name);
       if (onSuccess) onSuccess();
-    }, 600);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Unable to create account.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleGoogleSignUp = () => {
+  const handleGoogleSignUp = async () => {
+    setErrorMsg(null);
     setIsGoogleLoading(true);
-    setTimeout(() => {
-      setIsGoogleLoading(false);
+    try {
+      const token = await requestGoogleOAuthToken();
+      await loginWithGoogle(token);
       if (onSuccess) onSuccess();
-    }, 700);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Google sign-up failed.");
+    } finally {
+      setIsGoogleLoading(false);
+    }
   };
 
   return (
@@ -52,6 +67,24 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       <p className="auth-subtitle-minimal">
         Join Hoagy House Rewards for fast reordering and exclusive Chicago specials.
       </p>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#b91c1c",
+            borderRadius: "8px",
+            padding: "10px 12px",
+            fontSize: "0.84rem",
+            marginBottom: "14px",
+            lineHeight: "1.4",
+          }}
+        >
+          {errorMsg}
+        </div>
+      )}
 
       {/* Styled Google Sign-In Action */}
       <div className="google-auth-wrapper">

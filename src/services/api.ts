@@ -315,9 +315,39 @@ export async function authenticateWithGoogle(idToken: string): Promise<any> {
   });
   if (res.access && typeof window !== "undefined") {
     localStorage.setItem("hoagy_access_token", res.access);
-    if (res.user?.email) {
-      localStorage.setItem("hoagy_user_email", res.user.email);
-    }
+    if (res.refresh) localStorage.setItem("hoagy_refresh_token", res.refresh);
+    if (res.user?.email) localStorage.setItem("hoagy_user_email", res.user.email);
+  }
+  return res;
+}
+
+export async function loginWithEmailAPI(email: string, password: string): Promise<any> {
+  const res = await apiRequest<any>("/auth/login/", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (res.access && typeof window !== "undefined") {
+    localStorage.setItem("hoagy_access_token", res.access);
+    if (res.refresh) localStorage.setItem("hoagy_refresh_token", res.refresh);
+    if (res.user?.email) localStorage.setItem("hoagy_user_email", res.user.email);
+  }
+  return res;
+}
+
+export async function registerWithEmailAPI(payload: {
+  email: string;
+  password: string;
+  full_name?: string;
+  phone_number?: string;
+}): Promise<any> {
+  const res = await apiRequest<any>("/auth/register/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  if (res.access && typeof window !== "undefined") {
+    localStorage.setItem("hoagy_access_token", res.access);
+    if (res.refresh) localStorage.setItem("hoagy_refresh_token", res.refresh);
+    if (res.user?.email) localStorage.setItem("hoagy_user_email", res.user.email);
   }
   return res;
 }
@@ -326,9 +356,51 @@ export async function getCurrentUser(): Promise<any> {
   return apiRequest("/auth/me/");
 }
 
+export async function updateProfileAPI(payload: {
+  full_name?: string;
+  phone_number?: string;
+}): Promise<any> {
+  return apiRequest("/auth/profile/", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listSavedAddresses(): Promise<any[]> {
+  return apiRequest("/auth/addresses/");
+}
+
+export async function createSavedAddress(payload: {
+  label: string;
+  street_address: string;
+  apartment_suite?: string;
+  city?: string;
+  state?: string;
+  postal_code: string;
+  delivery_notes?: string;
+  is_default?: boolean;
+}): Promise<any> {
+  return apiRequest("/auth/addresses/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSavedAddress(id: number): Promise<void> {
+  const base = API_BASE_URL.replace(/\/+$/, "");
+  const token = typeof window !== "undefined" ? localStorage.getItem("hoagy_access_token") : null;
+  const resp = await fetch(`${base}/auth/addresses/${id}/`, {
+    method: "DELETE",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "include",
+  });
+  if (!resp.ok) throw new Error("Failed to remove saved address.");
+}
+
 export async function logoutUser(): Promise<any> {
   if (typeof window !== "undefined") {
     localStorage.removeItem("hoagy_access_token");
+    localStorage.removeItem("hoagy_refresh_token");
   }
   return apiRequest("/auth/logout/", { method: "POST" });
 }

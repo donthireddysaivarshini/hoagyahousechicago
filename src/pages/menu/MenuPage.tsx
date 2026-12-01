@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import categories from "../../data/categories.json";
-import allItems from "../../data/items.json";
+import staticCategories from "../../data/categories.json";
+import staticItems from "../../data/items.json";
+import { getCategories, getProducts } from "../../services/api";
 import { useCart } from "../../context/CartContext";
 import ProductDetailModal, { MenuItemData } from "../../components/menu/ProductDetailModal";
 import "../../styles/main-menu.css";
@@ -10,6 +11,11 @@ interface MainMenuPageProps {
   initialCategory?: string;
 }
 
+export interface ExtendedMenuItem extends MenuItemData {
+  productId?: number;
+  slug?: string;
+}
+
 export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   onBackToHome: _onBackToHome,
   initialCategory = "all",
@@ -17,22 +23,69 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(12);
+  const [categories, setCategories] = useState(staticCategories);
+  const [allItems, setAllItems] = useState<ExtendedMenuItem[]>(staticItems);
   const contentTopRef = useRef<HTMLDivElement>(null);
   const { addToCart, items: cartItems, updateQuantity } = useCart();
 
+  // Synchronize live categories & 86-list in-stock products from Django backend
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([getCategories(), getProducts()])
+      .then(([apiCats, apiProds]) => {
+        if (!mounted) return;
+        if (Array.isArray(apiCats) && apiCats.length > 0) {
+          const totalCount = apiProds.length || apiCats.reduce((acc, c) => acc + (c.itemCount || 0), 0);
+          const mappedCats = [
+            { id: "all", name: "All Products", icon: "", count: totalCount },
+            ...apiCats.map((c) => ({
+              id: c.slug || c.id,
+              name: c.name,
+              icon: c.icon || "",
+              count: c.itemCount || 0,
+            })),
+          ];
+          setCategories(mappedCats);
+        }
+        if (Array.isArray(apiProds) && apiProds.length > 0) {
+          const mappedItems: ExtendedMenuItem[] = apiProds.map((p) => ({
+            id: p.slug || String(p.id),
+            productId: p.id,
+            slug: p.slug,
+            name: p.name,
+            category: p.categorySlug || p.category,
+            subCategory: p.subCategory,
+            details: p.details,
+            price: p.price,
+            numericPrice: p.numericPrice,
+            img: p.img,
+          }));
+          setAllItems(mappedItems);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to bundled static JSON when offline
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   // State for Product Detail Modal
-  const [modalItem, setModalItem] = useState<MenuItemData | null>(null);
+  const [modalItem, setModalItem] = useState<ExtendedMenuItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const handleOpenDetail = (it: (typeof allItems)[0]) => {
+  const handleOpenDetail = (it: ExtendedMenuItem) => {
     setModalItem(it);
     setIsModalOpen(true);
   };
 
-  const handleModalAddToCart = (it: MenuItemData, qty: number, options: string[]) => {
+  const handleModalAddToCart = (it: ExtendedMenuItem, qty: number, options: string[]) => {
     for (let i = 0; i < qty; i++) {
       addToCart({
         id: it.id,
+        productId: it.productId,
+        slug: it.slug,
         name: it.name,
         price: it.price,
         numericPrice: it.numericPrice,
@@ -70,7 +123,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
       return allItems;
     }
     return allItems.filter((it) => it.category === activeCategory);
-  }, [activeCategory]);
+  }, [activeCategory, allItems]);
 
   // Dynamic pagination calculations
   const totalItems = filteredItems.length;
@@ -132,9 +185,11 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
     return map;
   }, [cartItems]);
 
-  const handleAdd = (it: (typeof allItems)[0]) => {
+  const handleAdd = (it: ExtendedMenuItem) => {
     addToCart({
       id: it.id,
+      productId: it.productId,
+      slug: it.slug,
       name: it.name,
       price: it.price,
       numericPrice: it.numericPrice,

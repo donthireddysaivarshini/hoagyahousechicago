@@ -1,44 +1,87 @@
 /**
- * API Service Adapter for Clover House Chicago (Hoagy House Chicago).
+ * API Service Adapter for Hoagy House Chicago.
  * Connects the React/Vite storefront to the Django REST API.
  */
 
 export const API_BASE_URL =
-  (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+  (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8001/api";
 
 export interface APICategory {
   id: string;
+  slug: string;
   name: string;
   icon: string;
-  sort_order: number;
-  count: number;
+  sortOrder: number;
+  itemCount: number;
+}
+
+export interface APIModifierOption {
+  id: number;
+  name: string;
+  priceCents: number;
+  priceAdjustment: number;
+  formattedPrice: string;
+  isAvailable: boolean;
+}
+
+export interface APIModifierGroup {
+  id: number;
+  name: string;
+  selectionType: "SINGLE" | "MULTI";
+  isRequired: boolean;
+  minRequired: number;
+  maxAllowed: number;
+  options: APIModifierOption[];
 }
 
 export interface APIProduct {
   id: number;
+  slug: string;
   clover_id?: string;
   name: string;
+  category: string;
   categorySlug: string;
+  categoryName?: string;
   subCategory?: string;
   details?: string;
   price: string;
   numericPrice: number;
   price_cents: number;
   img: string;
-  is_in_stock: boolean;
-  modifierGroups?: any[];
+  isInStock: boolean;
+  isPopular?: boolean;
+  modifierGroups?: APIModifierGroup[];
+}
+
+export interface CartCalculationSummary {
+  subtotalCents: number;
+  subtotal: number;
+  discountCents: number;
+  discountAmount: number;
+  couponCode: string | null;
+  subtotalAfterDiscountCents: number;
+  subtotalAfterDiscount: number;
+  taxRate: number;
+  taxRatePercentage: number;
+  taxCents: number;
+  taxAmount: number;
+  deliveryFeeCents: number;
+  deliveryFee: number;
+  tipCents: number;
+  tipAmount: number;
+  grandTotalCents: number;
+  grandTotal: number;
 }
 
 export interface CartCalculationResult {
-  subtotal: number;
-  tax: number;
-  delivery_fee: number;
-  total: number;
-  subtotal_cents: number;
-  tax_cents: number;
-  delivery_fee_cents: number;
-  total_cents: number;
-  tax_rate_percentage: number;
+  valid: boolean;
+  fulfillmentType: "PICKUP" | "DELIVERY";
+  deliveryDistanceMiles: number;
+  maxAllowedMiles: number;
+  deliveryEligible: boolean;
+  deliveryMessage: string;
+  summary: CartCalculationSummary;
+  warnings: string[];
 }
 
 export interface PaymentConfig {
@@ -51,13 +94,30 @@ export interface PaymentConfig {
   deliveryFee: number;
 }
 
+export class APIError extends Error {
+  status: number;
+  data: any;
+  constructor(message: string, status: number, data: any = {}) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
 /**
  * Generic JSON request wrapper
  */
 async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const base = API_BASE_URL.replace(/\/+$/, "");
+  const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+  const url = `${base}${path}`;
+
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem("hoagy_access_token") : null;
+
   const defaultHeaders: Record<string, string> = {
     "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
   const response = await fetch(url, {
@@ -66,16 +126,21 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
       ...defaultHeaders,
       ...(options.headers as Record<string, string>),
     },
-    credentials: "include", // For session cookies
+    credentials: "include",
   });
 
+  const body = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    const message = errorBody.error || errorBody.detail || `Request failed with status ${response.status}`;
-    throw new Error(message);
+    const message =
+      body.message ||
+      body.error ||
+      body.detail ||
+      `Request failed with status ${response.status}`;
+    throw new APIError(message, response.status, body);
   }
 
-  return response.json();
+  return body as T;
 }
 
 // ----------------- CATALOG -----------------
@@ -95,21 +160,41 @@ export async function getProducts(categorySlug?: string, search?: string): Promi
   return apiRequest<APIProduct[]>(`/catalog/products/${query}`);
 }
 
-export async function getProductDetail(id: number): Promise<APIProduct> {
-  return apiRequest<APIProduct>(`/catalog/products/${id}/`);
+export async function getProductDetail(lookup: number | string): Promise<APIProduct> {
+  return apiRequest<APIProduct>(`/catalog/products/${lookup}/`);
 }
 
 // ----------------- CART & CHECKOUT -----------------
-export async function calculateCart(
-  items: Array<{ product_id: number; quantity: number; modifier_ids?: number[] }>,
-  fulfillmentType: "PICKUP" | "DELIVERY" = "PICKUP"
-): Promise<CartCalculationResult> {
+export async function calculateCart(payload: {
+  items: Array<{
+    productId: number | string;
+    name?: string;
+    quantity: number;
+    selectedOptions?: string[];
+    modifier_ids?: number[];
+  }>;
+  fulfillmentType: "PICKUP" | "DELIVERY";
+  deliveryAddress?: { street?: string; city?: string; state?: string; zipCode?: string } | string;
+  couponCode?: string;
+  tipAmount?: number;
+}): Promise<CartCalculationResult> {
   return apiRequest<CartCalculationResult>("/cart/calculate/", {
     method: "POST",
-    body: JSON.stringify({
-      items,
-      fulfillment_type: fulfillmentType,
-    }),
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function validateCoupon(code: string, subtotal: number): Promise<{
+  valid: boolean;
+  code: string;
+  discountType: string;
+  discountValue: number;
+  discountAmount: number;
+  message: string;
+}> {
+  return apiRequest("/cart/validate-coupon/", {
+    method: "POST",
+    body: JSON.stringify({ code, subtotal }),
   });
 }
 
@@ -118,16 +203,31 @@ export async function createCheckoutOrder(orderData: {
   customer_email: string;
   customer_phone: string;
   fulfillment_type: "PICKUP" | "DELIVERY";
-  delivery_address?: string;
+  delivery_address?: string | { street?: string; city?: string; state?: string; zipCode?: string };
+  coupon_code?: string;
   order_notes?: string;
-  items: Array<{ product_id: number; quantity: number; modifier_ids?: number[] }>;
+  items: Array<{
+    productId: number | string;
+    name?: string;
+    quantity: number;
+    selectedOptions?: string[];
+    modifier_ids?: number[];
+  }>;
 }): Promise<{
-  order_id: number;
-  subtotal: number;
-  tax: number;
-  delivery_fee: number;
-  total: number;
-  total_cents: number;
+  orderId: number;
+  orderNumber: string;
+  fulfillmentType: "PICKUP" | "DELIVERY";
+  deliveryDistanceMiles: number;
+  summary: CartCalculationSummary;
+  cents: {
+    subtotalCents: number;
+    discountCents: number;
+    taxCents: number;
+    deliveryFeeCents: number;
+    grandTotalCents: number;
+  };
+  status: string;
+  paymentStatus: string;
 }> {
   return apiRequest("/cart/checkout-order/", {
     method: "POST",
@@ -151,6 +251,8 @@ export async function processCharge(chargeData: {
   status: string;
   message: string;
   order_id?: number;
+  card_brand?: string;
+  card_last4?: string;
 }> {
   return apiRequest("/payments/charge/", {
     method: "POST",
@@ -159,16 +261,28 @@ export async function processCharge(chargeData: {
 }
 
 // ----------------- ORDERS -----------------
-export async function getOrderDetail(orderId: number): Promise<any> {
-  return apiRequest(`/orders/${orderId}/`);
+export async function getOrderDetail(lookup: number | string): Promise<any> {
+  return apiRequest(`/orders/${lookup}/`);
+}
+
+export async function getOrderHistory(email?: string): Promise<any[]> {
+  const query = email ? `?email=${encodeURIComponent(email)}` : "";
+  return apiRequest(`/orders/history/${query}`);
 }
 
 // ----------------- AUTHENTICATION -----------------
 export async function authenticateWithGoogle(idToken: string): Promise<any> {
-  return apiRequest("/auth/google/", {
+  const res = await apiRequest<any>("/auth/google/", {
     method: "POST",
     body: JSON.stringify({ id_token: idToken }),
   });
+  if (res.access && typeof window !== "undefined") {
+    localStorage.setItem("hoagy_access_token", res.access);
+    if (res.user?.email) {
+      localStorage.setItem("hoagy_user_email", res.user.email);
+    }
+  }
+  return res;
 }
 
 export async function getCurrentUser(): Promise<any> {
@@ -176,6 +290,8 @@ export async function getCurrentUser(): Promise<any> {
 }
 
 export async function logoutUser(): Promise<any> {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("hoagy_access_token");
+  }
   return apiRequest("/auth/logout/", { method: "POST" });
 }
-

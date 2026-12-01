@@ -1,5 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
+import {
+  APIError,
+  calculateCart,
+  createCheckoutOrder,
+  processCharge,
+  validateCoupon,
+} from "../../services/api";
 import "../../styles/customer-pages.css";
 
 export interface PlacedOrderData {
@@ -42,54 +49,214 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [cardNumber, setCardNumber] = useState("•••• •••• •••• 4111");
   const [cardExpiry, setCardExpiry] = useState("12/28");
   const [cardCvv, setCardCvv] = useState("123");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string>("");
+  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [livePricing, setLivePricing] = useState<{
+    subtotal: number;
+    discount: number;
+    tax: number;
+    deliveryFee: number;
+    total: number;
+    distanceMiles: number;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Calculations
-  const taxRate = 0.1025; // Chicago restaurant meal tax ~10.25%
-  const tax = subtotal * taxRate;
-  const deliveryFee = fulfillmentType === "DELIVERY" ? 3.99 : 0.0;
-  const grandTotal = subtotal + tax + deliveryFee;
+  const apiCartItems = useMemo(
+    () =>
+      items.map((it) => ({
+        productId: it.productId || it.slug || it.id,
+        name: it.name,
+        quantity: it.quantity,
+        selectedOptions: it.selectedOptions || [],
+        modifier_ids: it.modifierIds || [],
+      })),
+    [items]
+  );
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  // Sync live tax, coupon discount, and 3-mile Chicago delivery boundary with Django
+  useEffect(() => {
+    if (items.length === 0) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      calculateCart({
+        items: apiCartItems,
+        fulfillmentType,
+        deliveryAddress:
+          fulfillmentType === "DELIVERY"
+            ? { street: deliveryAddress, city: "Chicago", state: "IL", zipCode: deliveryZip }
+            : undefined,
+        couponCode: appliedCoupon || undefined,
+      })
+        .then((res) => {
+          if (!active) return;
+          setCheckoutError(null);
+          setLivePricing({
+            subtotal: res.summary.subtotal,
+            discount: res.summary.discountAmount,
+            tax: res.summary.taxAmount,
+            deliveryFee: res.summary.deliveryFee,
+            total: res.summary.grandTotal,
+            distanceMiles: res.deliveryDistanceMiles,
+          });
+        })
+        .catch((err) => {
+          if (!active) return;
+          if (err instanceof APIError && err.data?.errorCode === "OUT_OF_DELIVERY_ZONE") {
+            setCheckoutError(err.message);
+            if (err.data.breakdown?.summary) {
+              const s = err.data.breakdown.summary;
+              setLivePricing({
+                subtotal: s.subtotal,
+                discount: s.discountAmount || 0,
+                tax: s.taxAmount,
+                deliveryFee: s.deliveryFee,
+                total: s.grandTotal,
+                distanceMiles: err.data.calculatedDistanceMiles || 0,
+              });
+            }
+          }
+        });
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [apiCartItems, fulfillmentType, deliveryAddress, deliveryZip, appliedCoupon, items.length]);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedCoupon("");
+      setCouponFeedback(null);
+      return;
+    }
+    try {
+      const res = await validateCoupon(code, subtotal);
+      setAppliedCoupon(res.code);
+      setCouponFeedback({ ok: true, msg: res.message || `Applied ${res.code}` });
+    } catch (err: any) {
+      setAppliedCoupon("");
+      setCouponFeedback({ ok: false, msg: err?.message || "Invalid coupon code." });
+    }
+  };
+
+  // Calculations (live Django values with instant local fallback)
+  const taxRate = 0.1025;
+  const displaySubtotal = livePricing ? livePricing.subtotal : subtotal;
+  const displayDiscount = livePricing ? livePricing.discount : 0;
+  const displayTax = livePricing ? livePricing.tax : subtotal * taxRate;
+  const deliveryFee = livePricing ? livePricing.deliveryFee : fulfillmentType === "DELIVERY" ? 3.99 : 0.0;
+  const grandTotal = livePricing ? livePricing.total : displaySubtotal - displayDiscount + displayTax + deliveryFee;
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
 
     setIsSubmitting(true);
+    setCheckoutError(null);
 
-    const generatedOrderId = `HH-${Math.floor(10000 + Math.random() * 90000)}`;
     const fullAddress =
       fulfillmentType === "DELIVERY"
         ? `${deliveryAddress}, Chicago, IL ${deliveryZip} (within 3-mile delivery radius)`
         : "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649";
 
-    const completedOrder: PlacedOrderData = {
-      orderId: generatedOrderId,
-      timestamp: new Date().toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        hour12: true,
-      }),
-      customerName,
-      customerEmail,
-      customerPhone,
-      fulfillmentType,
-      deliveryAddress: fullAddress,
-      orderNotes,
-      subtotal,
-      tax,
-      deliveryFee,
-      total: grandTotal,
-      items: [...items],
-    };
+    try {
+      // 1. Persist order and validate 3-mile boundary + server pricing on Django
+      const created = await createCheckoutOrder({
+        customer_name: customerName,
+        customer_email: customerEmail,
+        customer_phone: customerPhone,
+        fulfillment_type: fulfillmentType,
+        delivery_address:
+          fulfillmentType === "DELIVERY"
+            ? { street: deliveryAddress, city: "Chicago", state: "IL", zipCode: deliveryZip }
+            : fullAddress,
+        coupon_code: appliedCoupon || undefined,
+        order_notes: orderNotes,
+        items: apiCartItems,
+      });
 
-    setTimeout(() => {
+      // 2. Execute tokenized card payment via Clover Payment Adapter (supports sandbox test card)
+      const cardDigits = cardNumber.replace(/\s+/g, "");
+      const sourceToken =
+        cardDigits.endsWith("0002") ? "mock_token_declined" : "mock_token_visa_4242";
+      const idemKey = `hh-web-${created.orderId}-${Date.now()}`;
+
+      await processCharge({
+        source: sourceToken,
+        amount_cents: created.cents.grandTotalCents,
+        order_id: created.orderId,
+        idempotency_key: idemKey,
+      });
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("hoagy_user_email", customerEmail);
+      }
+
+      const completedOrder: PlacedOrderData = {
+        orderId: created.orderNumber,
+        timestamp: new Date().toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "numeric",
+          hour12: true,
+        }),
+        customerName,
+        customerEmail,
+        customerPhone,
+        fulfillmentType,
+        deliveryAddress: fullAddress,
+        orderNotes,
+        subtotal: created.summary.subtotal,
+        tax: created.summary.taxAmount,
+        deliveryFee: created.summary.deliveryFee,
+        total: created.summary.grandTotal,
+        items: [...items],
+      };
+
       setIsSubmitting(false);
       clearCart();
       onOrderSuccess(completedOrder);
-    }, 900);
+    } catch (err: any) {
+      // Surface real validation errors (e.g. out-of-3-mile delivery zone or card declined)
+      if (err instanceof APIError) {
+        setCheckoutError(err.message);
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Offline fallback when backend API server isn't running
+      const fallbackOrder: PlacedOrderData = {
+        orderId: `HH-${Math.floor(10000 + Math.random() * 90000)}`,
+        timestamp: new Date().toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "numeric",
+          hour12: true,
+        }),
+        customerName,
+        customerEmail,
+        customerPhone,
+        fulfillmentType,
+        deliveryAddress: fullAddress,
+        orderNotes,
+        subtotal: displaySubtotal,
+        tax: displayTax,
+        deliveryFee,
+        total: grandTotal,
+        items: [...items],
+      };
+      setIsSubmitting(false);
+      clearCart();
+      onOrderSuccess(fallbackOrder);
+    }
   };
 
   if (items.length === 0) {
@@ -493,15 +660,71 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   ))}
                 </div>
 
+                {/* Promo Code Input */}
+                <div style={{ display: "flex", gap: "8px", marginBottom: "10px" }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Promo code (e.g. WELCOME10)"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    style={{ flex: 1, padding: "8px 12px", fontSize: "0.85rem" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    className="orders-action-btn orders-action-btn--secondary"
+                    style={{ padding: "8px 14px", width: "auto", fontSize: "0.82rem" }}
+                  >
+                    Apply
+                  </button>
+                </div>
+                {couponFeedback && (
+                  <div
+                    style={{
+                      fontSize: "0.78rem",
+                      marginBottom: "10px",
+                      color: couponFeedback.ok ? "#4ade80" : "#f87171",
+                    }}
+                  >
+                    {couponFeedback.msg}
+                  </div>
+                )}
+
+                {checkoutError && (
+                  <div
+                    role="alert"
+                    style={{
+                      backgroundColor: "rgba(239, 68, 68, 0.14)",
+                      border: "1px solid rgba(239, 68, 68, 0.45)",
+                      color: "#fca5a5",
+                      borderRadius: "8px",
+                      padding: "10px 12px",
+                      fontSize: "0.82rem",
+                      marginBottom: "12px",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    {checkoutError}
+                  </div>
+                )}
+
                 {/* Price Breakdown */}
                 <div className="summary-calc-row">
                   <span>Items Subtotal</span>
-                  <span>${subtotal.toFixed(2)}</span>
+                  <span>${displaySubtotal.toFixed(2)}</span>
                 </div>
+
+                {displayDiscount > 0 && (
+                  <div className="summary-calc-row" style={{ color: "#4ade80" }}>
+                    <span>Promo ({appliedCoupon})</span>
+                    <span>-${displayDiscount.toFixed(2)}</span>
+                  </div>
+                )}
 
                 <div className="summary-calc-row">
                   <span>Chicago Meal Tax (10.25%)</span>
-                  <span>${tax.toFixed(2)}</span>
+                  <span>${displayTax.toFixed(2)}</span>
                 </div>
 
                 <div className="summary-calc-row">
@@ -524,7 +747,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <button
                   type="submit"
                   className="place-order-submit-btn"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(checkoutError)}
                 >
                   {isSubmitting ? (
                     <span>Confirming Order...</span>

@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
+import { getOrderHistory } from "../../services/api";
 import { PlacedOrderData } from "../checkout/CheckoutPage";
 import "../../styles/customer-pages.css";
 
@@ -99,10 +100,60 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 }) => {
   const { addToCart, showToast, setIsCartOpen } = useCart();
   const [reorderSuccessId, setReorderSuccessId] = useState<string | null>(null);
+  const [apiOrders, setApiOrders] = useState<HistoricalOrder[]>([]);
 
-  // Combine live placed order from current session (if any) with recent records
+  useEffect(() => {
+    const email =
+      currentOrder?.customerEmail ||
+      (typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null) ||
+      undefined;
+    if (!email) return;
+
+    let active = true;
+    getOrderHistory(email)
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const mapped: HistoricalOrder[] = list.map((o: any) => ({
+          id: o.orderId || o.order_number || String(o.id),
+          date: o.timestamp || "",
+          status:
+            o.status === "COMPLETED"
+              ? "fulfilled"
+              : o.status === "PREPARING" || o.status === "CONFIRMED"
+              ? "kitchen"
+              : "confirmed",
+          statusLabel: o.statusLabel || o.status,
+          fulfillmentType: o.fulfillmentType || o.fulfillment_type || "PICKUP",
+          destination:
+            (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
+              ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
+              : o.deliveryAddress || o.delivery_address || "",
+          items: (o.items || []).map((it: any) => ({
+            name: it.name || it.item_name,
+            quantity: it.quantity,
+            price: it.numericPrice || 0,
+            options: it.selectedOptions || [],
+          })),
+          subtotal: o.subtotal || 0,
+          tax: o.tax || 0,
+          deliveryFee: o.deliveryFee || 0,
+          total: o.total || 0,
+        }));
+        setApiOrders(mapped);
+      })
+      .catch(() => {
+        // Silent offline fallback
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentOrder]);
+
+  // Combine live placed order from current session + backend records + fallback demos
+  const liveIds = new Set(apiOrders.map((o) => o.id));
   const allOrders: HistoricalOrder[] = [
-    ...(currentOrder
+    ...(currentOrder && !liveIds.has(currentOrder.orderId)
       ? [
           {
             id: currentOrder.orderId,
@@ -127,6 +178,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           },
         ]
       : []),
+    ...apiOrders,
     ...DEMO_HISTORICAL_ORDERS,
   ];
 

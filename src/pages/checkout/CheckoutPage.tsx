@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import {
   APIError,
   calculateCart,
   createCheckoutOrder,
+  getPaymentConfig,
   processCharge,
   resolveMediaUrl,
   validateCoupon,
@@ -65,11 +66,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   }, [user]);
 
-  // Payment mock fields
-  const [cardName, setCardName] = useState("Alex Morgan");
-  const [cardNumber, setCardNumber] = useState("•••• •••• •••• 4111");
-  const [cardExpiry, setCardExpiry] = useState("12/28");
-  const [cardCvv, setCardCvv] = useState("123");
+  // Clover Hosted iFrame & Payment State
+  const cloverRef = useRef<any>(null);
+  const [cloverReady, setCloverReady] = useState(false);
+  const [cloverError, setCloverError] = useState<string | null>(null);
+  const [paymentEnvLabel, setPaymentEnvLabel] = useState("Secure Vault");
+  const [deliveryZoneError, setDeliveryZoneError] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string>("");
   const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -83,6 +85,99 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     distanceMiles: number;
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Load Clover Hosted iFrame SDK and mount tokenized SAQ-A card fields
+  useEffect(() => {
+    if (items.length === 0) return;
+    let active = true;
+
+    const mountCloverElements = (apiAccessKey: string, merchantId: string) => {
+      if (!active || cloverRef.current) return;
+      const CloverSDK = (window as any).Clover;
+      const cardNumHost = document.getElementById("clover-card-number");
+      if (!CloverSDK || !cardNumHost) return;
+
+      try {
+        ["clover-card-number", "clover-card-date", "clover-card-cvv", "clover-card-postal"].forEach(
+          (id) => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = "";
+          }
+        );
+
+        const clover = new CloverSDK(apiAccessKey, { merchantId });
+        const elements = clover.elements();
+        const fieldStyles = {
+          body: {
+            fontFamily: "'Inter', system-ui, sans-serif",
+            fontSize: "14px",
+            color: "#f5f5f4",
+            backgroundColor: "transparent",
+          },
+          input: {
+            color: "#f5f5f4",
+            fontSize: "14px",
+            fontWeight: "500",
+          },
+          "input::placeholder": {
+            color: "#78716c",
+          },
+        };
+
+        elements.create("CARD_NUMBER", fieldStyles).mount("#clover-card-number");
+        elements.create("CARD_DATE", fieldStyles).mount("#clover-card-date");
+        elements.create("CARD_CVV", fieldStyles).mount("#clover-card-cvv");
+        elements.create("CARD_POSTAL_CODE", fieldStyles).mount("#clover-card-postal");
+
+        cloverRef.current = clover;
+        setCloverReady(true);
+        setCloverError(null);
+      } catch (err: any) {
+        setCloverError(err?.message || "Failed to initialize Clover card fields.");
+      }
+    };
+
+    getPaymentConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setPaymentEnvLabel(cfg.env === "production" ? "Clover Live" : "Clover Sandbox");
+        if (!cfg.apiAccessKey) {
+          setCloverError("Clover public key is not configured.");
+          return;
+        }
+        if ((window as any).Clover) {
+          mountCloverElements(cfg.apiAccessKey, cfg.merchantId);
+          return;
+        }
+        const existingScript = document.querySelector('script[data-clover-sdk="true"]') as HTMLScriptElement | null;
+        if (existingScript) {
+          existingScript.addEventListener("load", () =>
+            mountCloverElements(cfg.apiAccessKey, cfg.merchantId)
+          );
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = cfg.sdkUrl || "https://checkout.sandbox.dev.clover.com/sdk.js";
+        script.async = true;
+        script.setAttribute("data-clover-sdk", "true");
+        script.onload = () => mountCloverElements(cfg.apiAccessKey, cfg.merchantId);
+        script.onerror = () => {
+          if (active) {
+            setCloverError(
+              "Unable to load Clover Hosted iFrame SDK. Check internet connectivity or script blockers."
+            );
+          }
+        };
+        document.head.appendChild(script);
+      })
+      .catch(() => {
+        if (active) setCloverError("Unable to load Clover payment configuration from backend.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [items.length]);
 
   const apiCartItems = useMemo(
     () =>
@@ -113,6 +208,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       })
         .then((res) => {
           if (!active) return;
+          setDeliveryZoneError(null);
           setCheckoutError(null);
           setLivePricing({
             subtotal: res.summary.subtotal,
@@ -126,6 +222,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         .catch((err) => {
           if (!active) return;
           if (err instanceof APIError && err.data?.errorCode === "OUT_OF_DELIVERY_ZONE") {
+            setDeliveryZoneError(err.message);
             setCheckoutError(err.message);
             if (err.data.breakdown?.summary) {
               const s = err.data.breakdown.summary;
@@ -186,7 +283,29 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         : "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649";
 
     try {
-      // 1. Persist order and validate 3-mile boundary + server pricing on Django
+      // 1. Tokenize payment card directly in Clover's Hosted iFrame (PCI SAQ-A)
+      if (!cloverRef.current || !cloverReady) {
+        setCheckoutError(
+          cloverError || "Secure payment fields are still loading. Please wait a moment and retry."
+        );
+        setIsSubmitting(false);
+        return;
+      }
+
+      const tokenResult = await cloverRef.current.createToken();
+      if (tokenResult?.errors && Object.keys(tokenResult.errors).length > 0) {
+        const msg = Object.values(tokenResult.errors).join(" ");
+        setCheckoutError(msg || "Please check your card details and try again.");
+        setIsSubmitting(false);
+        return;
+      }
+      if (!tokenResult?.token) {
+        setCheckoutError("Unable to tokenize payment card. Please re-enter your card information.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      // 2. Persist order and validate 3-mile boundary + server pricing on Django
       const created = await createCheckoutOrder({
         customer_name: customerName,
         customer_email: customerEmail,
@@ -201,14 +320,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         items: apiCartItems,
       });
 
-      // 2. Execute tokenized card payment via Clover Payment Adapter (supports sandbox test card)
-      const cardDigits = cardNumber.replace(/\s+/g, "");
-      const sourceToken =
-        cardDigits.endsWith("0002") ? "mock_token_declined" : "mock_token_visa_4242";
+      // 3. Execute tokenized card charge against Clover backend endpoint
       const idemKey = `hh-web-${created.orderId}-${Date.now()}`;
-
       await processCharge({
-        source: sourceToken,
+        source: tokenResult.token,
         amount_cents: created.cents.grandTotalCents,
         order_id: created.orderId,
         idempotency_key: idemKey,
@@ -245,39 +360,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       clearCart();
       onOrderSuccess(completedOrder);
     } catch (err: any) {
-      // Surface real validation errors (e.g. out-of-3-mile delivery zone or card declined)
-      if (err instanceof APIError) {
-        setCheckoutError(err.message);
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Offline fallback when backend API server isn't running
-      const fallbackOrder: PlacedOrderData = {
-        orderId: `HH-${Math.floor(10000 + Math.random() * 90000)}`,
-        timestamp: new Date().toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "numeric",
-          hour12: true,
-        }),
-        customerName,
-        customerEmail,
-        customerPhone,
-        fulfillmentType,
-        deliveryAddress: fullAddress,
-        orderNotes,
-        subtotal: displaySubtotal,
-        tax: displayTax,
-        deliveryFee,
-        total: grandTotal,
-        items: [...items],
-      };
+      // Surface real validation, card-decline, or connectivity errors without faking confirmation
+      setCheckoutError(
+        err?.message || "Payment could not be processed. Please check your connection and try again."
+      );
       setIsSubmitting(false);
-      clearCart();
-      onOrderSuccess(fallbackOrder);
     }
   };
 
@@ -550,29 +637,37 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         Encrypted tokenization powered by Clover SCL
                       </div>
                     </div>
-                    <span className="payment-badge-sandbox">Secure Vault</span>
+                    <span className="payment-badge-sandbox">{paymentEnvLabel}</span>
                   </div>
 
-                  <div className="form-group" style={{ marginBottom: "12px" }}>
-                    <label className="form-label" htmlFor="card-name">Cardholder Name</label>
-                    <input
-                      id="card-name"
-                      type="text"
-                      className="form-input"
-                      value={cardName}
-                      onChange={(e) => setCardName(e.target.value)}
-                    />
-                  </div>
+                  {cloverError ? (
+                    <div
+                      role="alert"
+                      style={{
+                        backgroundColor: "rgba(239, 68, 68, 0.14)",
+                        border: "1px solid rgba(239, 68, 68, 0.45)",
+                        color: "#fca5a5",
+                        borderRadius: "8px",
+                        padding: "10px 12px",
+                        fontSize: "0.82rem",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      {cloverError}
+                    </div>
+                  ) : !cloverReady ? (
+                    <div style={{ fontSize: "0.82rem", color: "#a8a29e", padding: "8px 0" }}>
+                      Initializing secure Clover card fields...
+                    </div>
+                  ) : null}
 
                   <div className="form-group" style={{ marginBottom: "12px" }}>
-                    <label className="form-label" htmlFor="card-number">Card Number</label>
+                    <label className="form-label" htmlFor="clover-card-number">Card Number</label>
                     <div style={{ position: "relative" }}>
-                      <input
-                        id="card-number"
-                        type="text"
+                      <div
+                        id="clover-card-number"
                         className="form-input"
-                        value={cardNumber}
-                        onChange={(e) => setCardNumber(e.target.value)}
+                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
                       />
                       <div
                         style={{
@@ -585,6 +680,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           fontSize: "0.75rem",
                           color: "var(--color-gold, #ffb834)",
                           fontWeight: 700,
+                          pointerEvents: "none",
                         }}
                       >
                         VISA · MC · AMEX · DISC
@@ -594,25 +690,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                   <div className="form-row two-col">
                     <div className="form-group">
-                      <label className="form-label" htmlFor="card-exp">Expires (MM/YY)</label>
-                      <input
-                        id="card-exp"
-                        type="text"
+                      <label className="form-label" htmlFor="clover-card-date">Expires (MM/YY)</label>
+                      <div
+                        id="clover-card-date"
                         className="form-input"
-                        value={cardExpiry}
-                        onChange={(e) => setCardExpiry(e.target.value)}
+                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label" htmlFor="card-cvv">Security Code (CVV)</label>
-                      <input
-                        id="card-cvv"
-                        type="password"
+                      <label className="form-label" htmlFor="clover-card-cvv">Security Code (CVV)</label>
+                      <div
+                        id="clover-card-cvv"
                         className="form-input"
-                        value={cardCvv}
-                        onChange={(e) => setCardCvv(e.target.value)}
+                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
                       />
                     </div>
+                  </div>
+
+                  <div className="form-group" style={{ marginTop: "12px" }}>
+                    <label className="form-label" htmlFor="clover-card-postal">Billing ZIP / Postal Code</label>
+                    <div
+                      id="clover-card-postal"
+                      className="form-input"
+                      style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+                    />
                   </div>
 
                   <div
@@ -769,7 +870,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <button
                   type="submit"
                   className="place-order-submit-btn"
-                  disabled={isSubmitting || Boolean(checkoutError)}
+                  disabled={isSubmitting || Boolean(deliveryZoneError)}
                 >
                   {isSubmitting ? (
                     <span>Confirming Order...</span>

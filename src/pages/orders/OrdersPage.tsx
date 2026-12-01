@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
-import { getOrderHistory } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
+import { getOrderHistory, resolveMediaUrl } from "../../services/api";
 import { PlacedOrderData } from "../checkout/CheckoutPage";
 import "../../styles/customer-pages.css";
 
@@ -10,88 +11,51 @@ interface OrdersPageProps {
   onNavigateHome: () => void;
 }
 
+interface HistoricalOrderItem {
+  productId?: number;
+  variantId?: number;
+  variantName?: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  img?: string;
+  options?: string[];
+  modifierIds?: number[];
+}
+
 interface HistoricalOrder {
   id: string;
+  rawStatus: string;
   date: string;
   status: "fulfilled" | "kitchen" | "confirmed";
   statusLabel: string;
   fulfillmentType: "PICKUP" | "DELIVERY";
   destination: string;
-  items: Array<{
-    name: string;
-    quantity: number;
-    price: number;
-    options?: string[];
-  }>;
+  couponCode?: string;
+  paymentLast4?: string;
+  items: HistoricalOrderItem[];
   subtotal: number;
   tax: number;
   deliveryFee: number;
   total: number;
 }
 
-const DEMO_HISTORICAL_ORDERS: HistoricalOrder[] = [
-  {
-    id: "HH-84210",
-    date: "Oct 27, 2026 • 6:30 PM",
-    status: "fulfilled",
-    statusLabel: "Fulfilled & Picked Up",
-    fulfillmentType: "PICKUP",
-    destination: "Store Pickup: 7116 S Yates Blvd, Chicago, IL",
-    items: [
-      {
-        name: "Hoagy Italian Beef",
-        quantity: 2,
-        price: 9.99,
-        options: ["French Hoagy Roll", "Hot Giardiniera", "Juicy / Dipped"],
-      },
-      {
-        name: "Pizza Puff",
-        quantity: 2,
-        price: 4.49,
-      },
-      {
-        name: "1.25 Liter Pop (RC Cola)",
-        quantity: 1,
-        price: 2.99,
-      },
-    ],
-    subtotal: 31.95,
-    tax: 3.27,
-    deliveryFee: 0.0,
-    total: 35.22,
-  },
-  {
-    id: "HH-83955",
-    date: "Oct 24, 2026 • 7:15 PM",
-    status: "fulfilled",
-    statusLabel: "Delivered",
-    fulfillmentType: "DELIVERY",
-    destination: "7116 S Yates Blvd, Apt 3B, Chicago, IL 60649",
-    items: [
-      {
-        name: "1/2 Lb Steak Burger",
-        quantity: 1,
-        price: 10.99,
-        options: ["Toasted Brioche", "Melted Cheddar", "Grilled Onions"],
-      },
-      {
-        name: "10 Pc Legs & Thighs w/ Fries",
-        quantity: 1,
-        price: 14.99,
-        options: ["Chicago Mild Sauce"],
-      },
-      {
-        name: "Seasoned Fries (Large)",
-        quantity: 1,
-        price: 4.99,
-      },
-    ],
-    subtotal: 30.97,
-    tax: 3.17,
-    deliveryFee: 3.99,
-    total: 38.13,
-  },
-];
+const ACTIVE_STATUSES = new Set([
+  "RECEIVED",
+  "CONFIRMED",
+  "PREPARING",
+  "READY_FOR_PICKUP",
+  "OUT_FOR_DELIVERY",
+]);
+
+function mapBackendStatus(raw: string): "fulfilled" | "kitchen" | "confirmed" {
+  if (raw === "COMPLETED") return "fulfilled";
+  if (raw === "PREPARING" || raw === "READY_FOR_PICKUP" || raw === "OUT_FOR_DELIVERY") {
+    return "kitchen";
+  }
+  return "confirmed";
+}
 
 export const OrdersPage: React.FC<OrdersPageProps> = ({
   currentOrder,
@@ -99,64 +63,87 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   onNavigateHome,
 }) => {
   const { addToCart, showToast, setIsCartOpen } = useCart();
+  const { user, isAuthenticated } = useAuth();
   const [reorderSuccessId, setReorderSuccessId] = useState<string | null>(null);
   const [apiOrders, setApiOrders] = useState<HistoricalOrder[]>([]);
+  const [guestLookupEmail, setGuestLookupEmail] = useState("");
+  const [isLoadingOrders, setIsLoadingOrders] = useState(false);
+
+  const effectiveEmail =
+    user?.email ||
+    currentOrder?.customerEmail ||
+    guestLookupEmail.trim() ||
+    (typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null) ||
+    undefined;
+
+  const fetchOrders = useCallback(async () => {
+    if (!isAuthenticated && !effectiveEmail) return;
+    setIsLoadingOrders(true);
+    try {
+      const list = await getOrderHistory(isAuthenticated ? undefined : effectiveEmail);
+      if (!Array.isArray(list)) return;
+      const mapped: HistoricalOrder[] = list.map((o: any) => ({
+        id: o.orderId || o.order_number || String(o.id),
+        rawStatus: o.status || "CONFIRMED",
+        date: o.timestamp || "",
+        status: mapBackendStatus(o.status || ""),
+        statusLabel: o.statusLabel || o.status,
+        fulfillmentType: o.fulfillmentType || o.fulfillment_type || "PICKUP",
+        destination:
+          (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
+            ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
+            : o.deliveryAddress || o.delivery_address || "",
+        couponCode: o.couponCode || undefined,
+        paymentLast4: o.paymentSummary?.cardLast4 || undefined,
+        items: (o.items || []).map((it: any) => ({
+          productId: it.productId,
+          variantId: it.variantId || undefined,
+          variantName: it.variantName || undefined,
+          name: it.name || it.item_name,
+          quantity: it.quantity || 1,
+          unitPrice:
+            typeof it.unitPrice === "number"
+              ? it.unitPrice
+              : (it.numericPrice || 0) / Math.max(1, it.quantity || 1),
+          lineTotal: it.numericPrice || 0,
+          img: it.img || "",
+          options: it.selectedOptions || [],
+          modifierIds: it.modifierIds || [],
+        })),
+        subtotal: o.subtotal || 0,
+        tax: o.tax || 0,
+        deliveryFee: o.deliveryFee || 0,
+        total: o.total || 0,
+      }));
+      setApiOrders(mapped);
+    } catch {
+      // Preserve existing state on transient polling failure
+    } finally {
+      setIsLoadingOrders(false);
+    }
+  }, [isAuthenticated, effectiveEmail]);
 
   useEffect(() => {
-    const email =
-      currentOrder?.customerEmail ||
-      (typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null) ||
-      undefined;
-    if (!email) return;
+    fetchOrders();
+  }, [fetchOrders]);
 
-    let active = true;
-    getOrderHistory(email)
-      .then((list) => {
-        if (!active || !Array.isArray(list)) return;
-        const mapped: HistoricalOrder[] = list.map((o: any) => ({
-          id: o.orderId || o.order_number || String(o.id),
-          date: o.timestamp || "",
-          status:
-            o.status === "COMPLETED"
-              ? "fulfilled"
-              : o.status === "PREPARING" || o.status === "CONFIRMED"
-              ? "kitchen"
-              : "confirmed",
-          statusLabel: o.statusLabel || o.status,
-          fulfillmentType: o.fulfillmentType || o.fulfillment_type || "PICKUP",
-          destination:
-            (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
-              ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
-              : o.deliveryAddress || o.delivery_address || "",
-          items: (o.items || []).map((it: any) => ({
-            name: it.name || it.item_name,
-            quantity: it.quantity,
-            price: it.numericPrice || 0,
-            options: it.selectedOptions || [],
-          })),
-          subtotal: o.subtotal || 0,
-          tax: o.tax || 0,
-          deliveryFee: o.deliveryFee || 0,
-          total: o.total || 0,
-        }));
-        setApiOrders(mapped);
-      })
-      .catch(() => {
-        // Silent offline fallback
-      });
+  // Poll every 20s while there is an active order awaiting kitchen/delivery completion
+  useEffect(() => {
+    const hasActiveOrder = apiOrders.some((o) => ACTIVE_STATUSES.has(o.rawStatus));
+    if (!hasActiveOrder) return;
+    const interval = setInterval(() => {
+      fetchOrders();
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [apiOrders, fetchOrders]);
 
-    return () => {
-      active = false;
-    };
-  }, [currentOrder]);
-
-  // Combine live placed order from current session + backend records + fallback demos
   const liveIds = new Set(apiOrders.map((o) => o.id));
   const allOrders: HistoricalOrder[] = [
     ...(currentOrder && !liveIds.has(currentOrder.orderId)
       ? [
           {
             id: currentOrder.orderId,
+            rawStatus: "CONFIRMED",
             date: currentOrder.timestamp,
             status: "kitchen" as const,
             statusLabel: "Preparing on Grill",
@@ -166,10 +153,16 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
                 : currentOrder.deliveryAddress,
             items: currentOrder.items.map((it: any) => ({
+              productId: it.productId,
+              variantId: it.variantId,
+              variantName: it.variantName,
               name: it.name,
-              quantity: it.quantity,
-              price: it.numericPrice || (typeof it.price === "number" ? it.price : 9.99),
+              quantity: it.quantity || 1,
+              unitPrice: it.numericPrice || (typeof it.price === "number" ? it.price : 9.99),
+              lineTotal: (it.numericPrice || 9.99) * (it.quantity || 1),
+              img: it.img || "",
               options: it.selectedOptions,
+              modifierIds: it.modifierIds,
             })),
             subtotal: currentOrder.subtotal,
             tax: currentOrder.tax,
@@ -179,19 +172,24 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         ]
       : []),
     ...apiOrders,
-    ...DEMO_HISTORICAL_ORDERS,
   ];
 
   const handleReorder = (order: HistoricalOrder) => {
     order.items.forEach((item) => {
       addToCart(
         {
-          id: `reorder-${item.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+          id: item.productId
+            ? String(item.productId)
+            : `reorder-${item.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+          productId: item.productId,
+          variantId: item.variantId,
+          variantName: item.variantName,
           name: item.name,
-          price: `$${item.price.toFixed(2)}`,
-          numericPrice: item.price,
-          img: "images/categories/signature-cheeseburger.webp",
+          price: `$${item.unitPrice.toFixed(2)}`,
+          numericPrice: item.unitPrice,
+          img: resolveMediaUrl(item.img) || "images/categories/signature-cheeseburger.webp",
           selectedOptions: item.options,
+          modifierIds: item.modifierIds,
         },
         item.quantity
       );
@@ -263,10 +261,40 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               <line x1="16" y1="17" x2="8" y2="17" />
               <polyline points="10 9 9 9 8 9" />
             </svg>
-            <h2 className="orders-empty-title">No orders placed yet</h2>
+            <h2 className="orders-empty-title">
+              {isLoadingOrders ? "Loading your orders..." : "No orders found yet"}
+            </h2>
             <p className="orders-empty-desc">
-              Your recent meal receipts will appear here once you place an order.
+              {isAuthenticated
+                ? "Your live kitchen updates and meal receipts will appear here once you place an order."
+                : "Enter your order email address below to look up guest orders, or explore our menu."}
             </p>
+            {!isAuthenticated && (
+              <div
+                style={{
+                  display: "flex",
+                  gap: "8px",
+                  maxWidth: "360px",
+                  margin: "0 auto 16px",
+                }}
+              >
+                <input
+                  type="email"
+                  className="form-input"
+                  placeholder="Lookup by order email..."
+                  value={guestLookupEmail}
+                  onChange={(e) => setGuestLookupEmail(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="orders-action-btn orders-action-btn--secondary"
+                  style={{ width: "auto", padding: "0 16px" }}
+                  onClick={fetchOrders}
+                >
+                  Find
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="orders-action-btn orders-action-btn--primary"
@@ -343,7 +371,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                           )}
                         </div>
                         <span className="order-item-cost">
-                          ${(item.price * item.quantity).toFixed(2)}
+                          ${(item.unitPrice * item.quantity).toFixed(2)}
                         </span>
                       </div>
                     ))}

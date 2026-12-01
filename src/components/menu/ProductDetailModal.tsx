@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { resolveMediaUrl } from "../../services/api";
 import "../../styles/customer-pages.css";
 
 export interface MenuItemData {
@@ -10,6 +11,7 @@ export interface MenuItemData {
   price: string;
   numericPrice: number;
   img: string;
+  images?: Array<{ id: number; url: string; altText?: string; isPrimary?: boolean }>;
 }
 
 interface ProductDetailModalProps {
@@ -29,6 +31,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [selectedBread, setSelectedBread] = useState("French Hoagy Roll");
   const [selectedPeppers, setSelectedPeppers] = useState<string[]>(["Sweet Peppers"]);
   const [selectedExtras, setSelectedExtras] = useState<string[]>([]);
+  const [activeImageUrl, setActiveImageUrl] = useState<string>("");
 
   // Bulletproof lock of background scroll & Escape key listener
   useEffect(() => {
@@ -43,6 +46,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       setSelectedBread("French Hoagy Roll");
       setSelectedPeppers(["Sweet Peppers"]);
       setSelectedExtras([]);
+      setActiveImageUrl(item?.img || "");
       document.body.style.overflow = "hidden";
       window.addEventListener("keydown", handleKeyDown);
     } else {
@@ -112,8 +116,52 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
         {/* Header Media */}
         <div className="product-modal-header">
-          <img src={`/${item.img}`} alt={item.name} className="product-modal-img" />
+          <img
+            src={resolveMediaUrl(activeImageUrl || item.img)}
+            alt={item.name}
+            className="product-modal-img"
+          />
           <div className="product-modal-gradient" />
+          {item.images && item.images.length > 1 && (
+            <div
+              style={{
+                position: "absolute",
+                bottom: "10px",
+                left: "16px",
+                zIndex: 3,
+                display: "flex",
+                gap: "6px",
+              }}
+            >
+              {item.images.map((im) => {
+                const isSelected = (activeImageUrl || item.img) === im.url;
+                return (
+                  <button
+                    key={im.id}
+                    type="button"
+                    onClick={() => setActiveImageUrl(im.url)}
+                    aria-label={im.altText || `View image ${im.id}`}
+                    style={{
+                      width: "36px",
+                      height: "36px",
+                      padding: 0,
+                      borderRadius: "6px",
+                      overflow: "hidden",
+                      border: isSelected ? "2px solid #ffb834" : "1px solid rgba(255,255,255,0.4)",
+                      cursor: "pointer",
+                      background: "#000",
+                    }}
+                  >
+                    <img
+                      src={resolveMediaUrl(im.url)}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             className="product-modal-close-btn"

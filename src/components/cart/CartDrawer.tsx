@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { useCart } from "../../context/CartContext";
+import { resolveMediaUrl } from "../../services/api";
 import "../../styles/cart-drawer.css";
 
 interface CartDrawerProps {
@@ -158,7 +159,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 return (
                   <li key={it.id} className="cart-item">
                     <img
-                      src={`/${it.img}`}
+                      src={resolveMediaUrl(it.img)}
                       alt={it.name}
                       className="cart-item__img"
                       loading="lazy"

@@ -5,6 +5,7 @@ import {
   calculateCart,
   createCheckoutOrder,
   processCharge,
+  resolveMediaUrl,
   validateCoupon,
 } from "../../services/api";
 import "../../styles/customer-pages.css";
@@ -639,7 +640,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <div className="order-items-preview-list">
                   {items.map((it) => (
                     <div key={it.id} className="order-preview-item">
-                      <img src={`/${it.img}`} alt={it.name} className="order-preview-thumb" />
+                      <img src={resolveMediaUrl(it.img)} alt={it.name} className="order-preview-thumb" />
                       <div className="order-preview-info">
                         <div className="order-preview-name">
                           {it.quantity}x {it.name}

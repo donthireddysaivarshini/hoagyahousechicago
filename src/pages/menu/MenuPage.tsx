@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import staticCategories from "../../data/categories.json";
 import staticItems from "../../data/items.json";
-import { getCategories, getProducts } from "../../services/api";
+import { getCategories, getProducts, resolveMediaUrl } from "../../services/api";
 import { useCart } from "../../context/CartContext";
 import ProductDetailModal, { MenuItemData } from "../../components/menu/ProductDetailModal";
 import "../../styles/main-menu.css";
@@ -59,6 +59,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
             price: p.price,
             numericPrice: p.numericPrice,
             img: p.img,
+            images: p.images || [],
           }));
           setAllItems(mappedItems);
         }
@@ -229,7 +230,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
                           <span className="menu-category-btn__all-badge">ALL</span>
                         ) : (
                           <img
-                            src={`/${cat.icon}`}
+                            src={resolveMediaUrl(cat.icon)}
                             alt={cat.name}
                             className="menu-category-btn__thumb"
                             loading="lazy"
@@ -300,7 +301,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
                       }}
                     >
                       <img
-                        src={`/${it.img}`}
+                        src={resolveMediaUrl(it.img)}
                         alt={it.name}
                         className="menu-card__img"
                         loading="lazy"

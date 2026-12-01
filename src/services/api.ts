@@ -6,11 +6,24 @@
 export const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8001/api";
 
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api(\/v\d+)?\/?$/, "");
+
+/**
+ * Resolves any image path returned by backend or local assets into a clean browser-safe src URL.
+ */
+export function resolveMediaUrl(path?: string | null): string {
+  if (!path) return "";
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  if (path.startsWith("/media/")) return `${BACKEND_ORIGIN}${path}`;
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
 export interface APICategory {
   id: string;
   slug: string;
   name: string;
   icon: string;
+  imageUrl?: string;
   sortOrder: number;
   itemCount: number;
 }
@@ -48,6 +61,7 @@ export interface APIProduct {
   numericPrice: number;
   price_cents: number;
   img: string;
+  images?: Array<{ id: number; url: string; altText?: string; isPrimary?: boolean; sortOrder?: number }>;
   isInStock: boolean;
   isPopular?: boolean;
   modifierGroups?: APIModifierGroup[];

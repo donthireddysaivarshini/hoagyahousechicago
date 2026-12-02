@@ -18,7 +18,10 @@ export interface MenuItemData {
   details?: string;
   description?: string;
   highlights?: string[];
+  ingredients?: string;
   dietaryNotes?: string;
+  prepTimeMinutes?: number | null;
+  isHalalCertified?: boolean;
   price: string;
   numericPrice: number;
   img: string;
@@ -63,6 +66,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const hasApiModifiers = Boolean(item && Array.isArray(item.modifierGroups));
   const hasVariants = Boolean(item && item.variants && item.variants.length > 0);
+  const galleryImages = useMemo(() => {
+    if (!item) return [];
+    const list = Array.isArray(item.images) && item.images.length > 0 ? [...item.images] : [];
+    if (item.img && !list.some((im) => im.url === item.img)) {
+      list.unshift({ id: -1, url: item.img, altText: item.name, isPrimary: true });
+    }
+    return list;
+  }, [item]);
 
   // Bulletproof lock of background scroll & Escape key listener
   useEffect(() => {
@@ -75,7 +86,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     if (isOpen && item) {
       setQuantity(1);
       setValidationMsg(null);
-      setActiveImageUrl(item.img || "");
+      setActiveImageUrl(item.img || galleryImages[0]?.url || "");
 
       // Pre-select default available variant
       if (item.variants && item.variants.length > 0) {
@@ -123,7 +134,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, item, onClose]);
+  }, [isOpen, item?.id, onClose]);
 
   const activeVariant = useMemo(() => {
     if (!item || !item.variants || item.variants.length === 0) return null;
@@ -251,50 +262,150 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         {/* Header Media */}
         <div className="product-modal-header">
           <img
-            src={resolveMediaUrl(activeImageUrl || item.img)}
+            src={resolveMediaUrl(activeImageUrl || galleryImages[0]?.url || item.img)}
             alt={item.name}
             className="product-modal-img"
           />
           <div className="product-modal-gradient" />
-          {item.images && item.images.length > 1 && (
-            <div
-              style={{
-                position: "absolute",
-                bottom: "10px",
-                left: "16px",
-                zIndex: 3,
-                display: "flex",
-                gap: "6px",
-              }}
-            >
-              {item.images.map((im) => {
-                const isSelected = (activeImageUrl || item.img) === im.url;
-                return (
-                  <button
-                    key={im.id}
-                    type="button"
-                    onClick={() => setActiveImageUrl(im.url)}
-                    aria-label={im.altText || `View image ${im.id}`}
-                    style={{
-                      width: "36px",
-                      height: "36px",
-                      padding: 0,
-                      borderRadius: "6px",
-                      overflow: "hidden",
-                      border: isSelected ? "2px solid #ffb834" : "1px solid rgba(255,255,255,0.4)",
-                      cursor: "pointer",
-                      background: "#000",
-                    }}
-                  >
-                    <img
-                      src={resolveMediaUrl(im.url)}
-                      alt=""
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                  </button>
+          {galleryImages.length > 1 && (
+            <>
+              {(() => {
+                const currentSrc = activeImageUrl || galleryImages[0]?.url || item.img;
+                const activeIdx = Math.max(
+                  0,
+                  galleryImages.findIndex((im) => im.url === currentSrc)
                 );
-              })}
-            </div>
+                const prevIdx = (activeIdx - 1 + galleryImages.length) % galleryImages.length;
+                const nextIdx = (activeIdx + 1) % galleryImages.length;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setActiveImageUrl(galleryImages[prevIdx].url)}
+                      aria-label="Previous product image"
+                      style={{
+                        position: "absolute",
+                        left: "12px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        zIndex: 4,
+                        width: "32px",
+                        height: "32px",
+                        borderRadius: "50%",
+                        border: "1px solid rgba(255,255,255,0.4)",
+                        background: "rgba(18, 14, 12, 0.72)",
+                        color: "#fff",
+                        fontSize: "18px",
+                        lineHeight: 1,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveImageUrl(galleryImages[nextIdx].url)}
+                      aria-label="Next product image"
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        zIndex: 4,
+                        width: "32px",
+                        height: "32px",
+                        borderRadius: "50%",
+                        border: "1px solid rgba(255,255,255,0.4)",
+                        background: "rgba(18, 14, 12, 0.72)",
+                        color: "#fff",
+                        fontSize: "18px",
+                        lineHeight: 1,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      ›
+                    </button>
+                    <div
+                      style={{
+                        position: "absolute",
+                        bottom: "10px",
+                        left: "14px",
+                        right: "14px",
+                        zIndex: 4,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "6px",
+                          padding: "4px",
+                          borderRadius: "10px",
+                          background: "rgba(18, 14, 12, 0.76)",
+                          backdropFilter: "blur(6px)",
+                          overflowX: "auto",
+                        }}
+                      >
+                        {galleryImages.map((im, idx) => {
+                          const isSelected = idx === activeIdx;
+                          return (
+                            <button
+                              key={im.id}
+                              type="button"
+                              onClick={() => setActiveImageUrl(im.url)}
+                              aria-label={im.altText || `View photo ${idx + 1}`}
+                              style={{
+                                width: "42px",
+                                height: "42px",
+                                padding: 0,
+                                borderRadius: "6px",
+                                overflow: "hidden",
+                                border: isSelected
+                                  ? "2px solid #ffb834"
+                                  : "1px solid rgba(255,255,255,0.35)",
+                                opacity: isSelected ? 1 : 0.78,
+                                cursor: "pointer",
+                                background: "#000",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <img
+                                src={resolveMediaUrl(im.url)}
+                                alt={im.altText || `${item.name} ${idx + 1}`}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          color: "#fff",
+                          background: "rgba(18, 14, 12, 0.78)",
+                          padding: "4px 9px",
+                          borderRadius: "999px",
+                          border: "1px solid rgba(255, 184, 52, 0.4)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {activeIdx + 1} / {galleryImages.length}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </>
           )}
           <button
             type="button"
@@ -329,6 +440,65 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               item.details ||
               "Flame-seared and seasoned fresh to order on Chicago's South Side. Crafted with authentic grill flavors."}
           </p>
+
+          {(item.isHalalCertified || item.dietaryNotes || (item.prepTimeMinutes && item.prepTimeMinutes > 0) || item.ingredients) && (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                margin: "0 0 12px",
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+                {item.isHalalCertified && (
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      background: "rgba(255, 184, 52, 0.16)",
+                      color: "#9a5b00",
+                      border: "1px solid rgba(243, 146, 0, 0.35)",
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    ✓ Halal Certified
+                  </span>
+                )}
+                {item.dietaryNotes && (
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      background: "rgba(28, 21, 16, 0.06)",
+                      color: "#44403c",
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {item.dietaryNotes}
+                  </span>
+                )}
+                {item.prepTimeMinutes && item.prepTimeMinutes > 0 ? (
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "#78716c",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Est. prep ~{item.prepTimeMinutes} min
+                  </span>
+                ) : null}
+              </div>
+              {item.ingredients && (
+                <div style={{ fontSize: "0.8rem", color: "#57534e", lineHeight: 1.45 }}>
+                  <strong>Ingredients:</strong> {item.ingredients}
+                </div>
+              )}
+            </div>
+          )}
 
           {item.highlights && item.highlights.length > 0 && (
             <ul

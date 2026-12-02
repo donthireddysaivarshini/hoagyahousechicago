@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import staticCategories from "../../data/categories.json";
 import staticItems from "../../data/items.json";
-import { getCategories, getProducts, resolveMediaUrl } from "../../services/api";
+import { getCategories, getProductDetail, getProducts, resolveMediaUrl } from "../../services/api";
 import { useCart } from "../../context/CartContext";
 import ProductDetailModal, { MenuItemData } from "../../components/menu/ProductDetailModal";
 import "../../styles/main-menu.css";
@@ -63,7 +63,10 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
             details: p.details,
             description: p.description,
             highlights: p.highlights,
+            ingredients: p.ingredients,
             dietaryNotes: p.dietaryNotes,
+            prepTimeMinutes: p.prepTimeMinutes,
+            isHalalCertified: p.isHalalCertified,
             price: p.price,
             numericPrice: p.numericPrice,
             img: p.img,
@@ -89,6 +92,37 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   const handleOpenDetail = (it: ExtendedMenuItem) => {
     setModalItem(it);
     setIsModalOpen(true);
+
+    // Fetch latest detail payload (gallery images, variants, modifiers) seamlessly
+    const lookup = it.slug || it.productId;
+    if (lookup) {
+      getProductDetail(lookup)
+        .then((fresh) => {
+          setModalItem((prev) => {
+            if (!prev || prev.id !== it.id) return prev;
+            return {
+              ...prev,
+              productId: fresh.id,
+              slug: fresh.slug,
+              shortDescription: fresh.shortDescription,
+              details: fresh.details,
+              description: fresh.description,
+              highlights: fresh.highlights,
+              ingredients: fresh.ingredients,
+              dietaryNotes: fresh.dietaryNotes,
+              prepTimeMinutes: fresh.prepTimeMinutes,
+              isHalalCertified: fresh.isHalalCertified,
+              price: fresh.price,
+              numericPrice: fresh.numericPrice,
+              img: fresh.img,
+              images: fresh.images || [],
+              variants: fresh.variants || [],
+              modifierGroups: fresh.modifierGroups || [],
+            };
+          });
+        })
+        .catch(() => {});
+    }
   };
 
   const handleModalAddToCart = (
@@ -477,9 +511,10 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
                       style={{ cursor: "pointer" }}
                     >
                       <h3 className="menu-card__name">{it.name}</h3>
-                      {it.details && (
-                        <p className="menu-card__details">{it.details}</p>
-                      )}
+                      {(it.shortDescription || it.details) &&
+                        (it.shortDescription || it.details) !== it.subCategory && (
+                          <p className="menu-card__details">{it.shortDescription || it.details}</p>
+                        )}
 
                       {/* Compact Footer Row: Price on Left, Text Button / Stepper on Right */}
                       <div className="menu-card__footer" onClick={(e) => e.stopPropagation()}>

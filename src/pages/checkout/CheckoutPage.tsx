@@ -111,16 +111,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           body: {
             fontFamily: "'Inter', system-ui, sans-serif",
             fontSize: "14px",
-            color: "#f5f5f4",
+            color: "#18120e",
             backgroundColor: "transparent",
           },
           input: {
-            color: "#f5f5f4",
+            color: "#18120e",
             fontSize: "14px",
             fontWeight: "500",
           },
           "input::placeholder": {
-            color: "#78716c",
+            color: "#9c9186",
           },
         };
 
@@ -521,6 +521,23 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         />
                       </div>
                     </div>
+                    {deliveryZoneError && (
+                      <div
+                        role="alert"
+                        style={{
+                          marginTop: "10px",
+                          backgroundColor: "rgba(220, 38, 38, 0.08)",
+                          border: "1px solid rgba(220, 38, 38, 0.35)",
+                          color: "#b91c1c",
+                          borderRadius: "8px",
+                          padding: "10px 12px",
+                          fontSize: "0.82rem",
+                          lineHeight: "1.4",
+                        }}
+                      >
+                        {deliveryZoneError}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -632,8 +649,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <div className="payment-gateway-box">
                   <div className="payment-gateway-header">
                     <div>
-                      <strong style={{ color: "#fff", fontSize: "0.95rem" }}>Clover Hosted iFrame</strong>
-                      <div style={{ fontSize: "0.78rem", color: "#a8a29e" }}>
+                      <strong style={{ color: "#18120e", fontSize: "0.95rem" }}>Clover Hosted iFrame</strong>
+                      <div style={{ fontSize: "0.78rem", color: "#57534e" }}>
                         Encrypted tokenization powered by Clover SCL
                       </div>
                     </div>
@@ -644,9 +661,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div
                       role="alert"
                       style={{
-                        backgroundColor: "rgba(239, 68, 68, 0.14)",
-                        border: "1px solid rgba(239, 68, 68, 0.45)",
-                        color: "#fca5a5",
+                        backgroundColor: "rgba(220, 38, 38, 0.08)",
+                        border: "1px solid rgba(220, 38, 38, 0.35)",
+                        color: "#b91c1c",
                         borderRadius: "8px",
                         padding: "10px 12px",
                         fontSize: "0.82rem",
@@ -656,7 +673,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       {cloverError}
                     </div>
                   ) : !cloverReady ? (
-                    <div style={{ fontSize: "0.82rem", color: "#a8a29e", padding: "8px 0" }}>
+                    <div style={{ fontSize: "0.82rem", color: "#57534e", padding: "8px 0" }}>
                       Initializing secure Clover card fields...
                     </div>
                   ) : null}
@@ -666,8 +683,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div style={{ position: "relative" }}>
                       <div
                         id="clover-card-number"
-                        className="form-input"
-                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+                        className="form-input clover-mount-input"
                       />
                       <div
                         style={{
@@ -678,7 +694,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           display: "flex",
                           gap: "6px",
                           fontSize: "0.75rem",
-                          color: "var(--color-gold, #ffb834)",
+                          color: "#b85200",
                           fontWeight: 700,
                           pointerEvents: "none",
                         }}
@@ -693,16 +709,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <label className="form-label" htmlFor="clover-card-date">Expires (MM/YY)</label>
                       <div
                         id="clover-card-date"
-                        className="form-input"
-                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+                        className="form-input clover-mount-input"
                       />
                     </div>
                     <div className="form-group">
                       <label className="form-label" htmlFor="clover-card-cvv">Security Code (CVV)</label>
                       <div
                         id="clover-card-cvv"
-                        className="form-input"
-                        style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+                        className="form-input clover-mount-input"
                       />
                     </div>
                   </div>
@@ -711,8 +725,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <label className="form-label" htmlFor="clover-card-postal">Billing ZIP / Postal Code</label>
                     <div
                       id="clover-card-postal"
-                      className="form-input"
-                      style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+                      className="form-input clover-mount-input"
                     />
                   </div>
 
@@ -807,7 +820,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     style={{
                       fontSize: "0.78rem",
                       marginBottom: "10px",
-                      color: couponFeedback.ok ? "#4ade80" : "#f87171",
+                      fontWeight: 600,
+                      color: couponFeedback.ok ? "#15803d" : "#b91c1c",
                     }}
                   >
                     {couponFeedback.msg}
@@ -818,9 +832,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <div
                     role="alert"
                     style={{
-                      backgroundColor: "rgba(239, 68, 68, 0.14)",
-                      border: "1px solid rgba(239, 68, 68, 0.45)",
-                      color: "#fca5a5",
+                      backgroundColor: "rgba(220, 38, 38, 0.08)",
+                      border: "1px solid rgba(220, 38, 38, 0.35)",
+                      color: "#b91c1c",
                       borderRadius: "8px",
                       padding: "10px 12px",
                       fontSize: "0.82rem",
@@ -839,7 +853,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 {displayDiscount > 0 && (
-                  <div className="summary-calc-row" style={{ color: "#4ade80" }}>
+                  <div className="summary-calc-row" style={{ color: "#15803d", fontWeight: 600 }}>
                     <span>Promo ({appliedCoupon})</span>
                     <span>-${displayDiscount.toFixed(2)}</span>
                   </div>

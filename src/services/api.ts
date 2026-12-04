@@ -142,7 +142,11 @@ export class APIError extends Error {
 /**
  * Generic JSON request wrapper
  */
-async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function apiRequest<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  _retried = false
+): Promise<T> {
   const base = API_BASE_URL.replace(/\/+$/, "");
   const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   const url = `${base}${path}`;
@@ -165,6 +169,40 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
   });
 
   const body = await response.json().catch(() => ({}));
+
+  // Recover transparently from stale/expired access tokens stored in localStorage
+  if (response.status === 401 && token && !_retried && !path.includes("/auth/token/refresh/")) {
+    const refreshToken =
+      typeof window !== "undefined" ? localStorage.getItem("hoagy_refresh_token") : null;
+
+    if (refreshToken) {
+      try {
+        const refreshRes = await fetch(`${base}/auth/token/refresh/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh: refreshToken }),
+        });
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json();
+          if (refreshData?.access) {
+            localStorage.setItem("hoagy_access_token", refreshData.access);
+            if (refreshData.refresh) {
+              localStorage.setItem("hoagy_refresh_token", refreshData.refresh);
+            }
+            return apiRequest<T>(endpoint, options, true);
+          }
+        }
+      } catch {
+        // Fall through to clearing invalid tokens
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("hoagy_access_token");
+      localStorage.removeItem("hoagy_refresh_token");
+    }
+    return apiRequest<T>(endpoint, options, true);
+  }
 
   if (!response.ok) {
     const message =

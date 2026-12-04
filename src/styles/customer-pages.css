@@ -1035,15 +1035,15 @@
 }
 
 .orders-action-btn--secondary {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(243, 146, 0, 0.35);
-  color: #f5ede4;
+  background: rgba(243, 146, 0, 0.10);
+  border: 1px solid rgba(184, 82, 0, 0.45);
+  color: #7c3800;
 }
 
 .orders-action-btn--secondary:hover {
-  background: rgba(243, 146, 0, 0.14);
-  border-color: var(--color-gold, #ffb834);
-  color: #fff;
+  background: rgba(243, 146, 0, 0.20);
+  border-color: #d97706;
+  color: #4a2100;
 }
 
 @media (max-width: 520px) {
@@ -1422,8 +1422,24 @@
 }
 
 .form-input--disabled {
-  opacity: 0.65;
+  opacity: 0.9;
   cursor: not-allowed;
+  background: #f1ece5 !important;
+  border-color: rgba(28, 21, 16, 0.14) !important;
+  color: #57534e !important;
+}
+
+.clover-mount-input {
+  min-height: 44px;
+  padding: 10px 14px;
+  display: block;
+  width: 100%;
+}
+
+.clover-mount-input iframe {
+  width: 100% !important;
+  height: 22px !important;
+  display: block;
 }
 
 .form-input-hint {
@@ -1454,9 +1470,9 @@
 .payment-badge-sandbox {
   font-size: 0.68rem;
   font-weight: 800;
-  color: var(--color-gold, #ffb834);
+  color: #9a5b00;
   background: rgba(243, 146, 0, 0.18);
-  border: 1px solid rgba(255, 184, 52, 0.3);
+  border: 1px solid rgba(243, 146, 0, 0.35);
   padding: 3px 8px;
   border-radius: 999px;
   letter-spacing: 0.08em;

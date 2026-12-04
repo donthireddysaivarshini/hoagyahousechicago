@@ -970,10 +970,11 @@
 
 .order-modifier-pill {
   font-size: 0.72rem;
-  background: rgba(255, 255, 255, 0.05);
-  color: #a8a29e;
-  padding: 2px 6px;
-  border-radius: 4px;
+  background: rgba(243, 146, 0, 0.1);
+  color: #5c5249;
+  border: 1px solid rgba(28, 21, 16, 0.08);
+  padding: 2px 7px;
+  border-radius: 5px;
 }
 
 .order-item-price {

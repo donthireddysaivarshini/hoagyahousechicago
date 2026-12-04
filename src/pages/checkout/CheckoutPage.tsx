@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import {
   APIError,
   calculateCart,
   createCheckoutOrder,
+  createHostedCheckout,
   getPaymentConfig,
-  processCharge,
   resolveMediaUrl,
   validateCoupon,
+  verifyHostedCheckout,
 } from "../../services/api";
 import "../../styles/customer-pages.css";
 
@@ -66,11 +67,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   }, [user]);
 
-  // Clover Hosted iFrame & Payment State
-  const cloverRef = useRef<any>(null);
-  const [cloverReady, setCloverReady] = useState(false);
-  const [cloverError, setCloverError] = useState<string | null>(null);
-  const [paymentEnvLabel, setPaymentEnvLabel] = useState("Secure Vault");
+  // Clover Hosted Checkout state
+  const [paymentEnvLabel, setPaymentEnvLabel] = useState("Clover Checkout");
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [pendingSession, setPendingSession] = useState<{
+    orderId: number;
+    orderNumber: string;
+    checkoutSessionId: string;
+    checkoutUrl: string;
+    orderData: PlacedOrderData;
+  } | null>(null);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [deliveryZoneError, setDeliveryZoneError] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
@@ -134,106 +141,100 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     );
   };
 
-  // Load Clover Hosted iFrame SDK and mount tokenized SAQ-A card fields
+  // Load Clover environment status (Sandbox vs Live) and surface cancel/failure notices if redirected back
   useEffect(() => {
-    if (items.length === 0) return;
     let active = true;
+    document.querySelectorAll(".clover-footer").forEach((el) => {
+      (el as HTMLElement).style.display = "none";
+    });
 
-    const mountCloverElements = (apiAccessKey: string, merchantId: string) => {
-      if (!active || cloverRef.current) return;
-      const CloverSDK = (window as any).Clover;
-      const cardNumHost = document.getElementById("clover-card-number");
-      if (!CloverSDK || !cardNumHost) return;
-
-      try {
-        ["clover-card-number", "clover-card-date", "clover-card-cvv", "clover-card-postal"].forEach(
-          (id) => {
-            const el = document.getElementById(id);
-            if (el) el.innerHTML = "";
-          }
-        );
-
-        const clover = new CloverSDK(apiAccessKey, { merchantId });
-        const elements = clover.elements();
-        const fieldStyles = {
-          body: {
-            fontFamily: "'Inter', system-ui, sans-serif",
-            fontSize: "14px",
-            color: "#18120e",
-            backgroundColor: "transparent",
-          },
-          input: {
-            color: "#18120e",
-            fontSize: "14px",
-            fontWeight: "500",
-          },
-          "input::placeholder": {
-            color: "#9c9186",
-          },
-        };
-
-        elements.create("CARD_NUMBER", fieldStyles).mount("#clover-card-number");
-        elements.create("CARD_DATE", fieldStyles).mount("#clover-card-date");
-        elements.create("CARD_CVV", fieldStyles).mount("#clover-card-cvv");
-        elements.create("CARD_POSTAL_CODE", fieldStyles).mount("#clover-card-postal");
-
-        cloverRef.current = clover;
-        setCloverReady(true);
-        setCloverError(null);
-      } catch (err: any) {
-        setCloverError(err?.message || "Failed to initialize Clover card fields.");
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const statusParam = params.get("clover_status");
+      if (statusParam === "cancelled") {
+        setCheckoutError("Payment was cancelled on Clover. You can review your details and try again.");
+      } else if (statusParam === "failed") {
+        setCheckoutError("Payment did not complete on Clover. Please check your card or try another payment method.");
       }
-    };
-
-    const toggleCloverFooter = (visible: boolean) => {
-      document.querySelectorAll(".clover-footer").forEach((el) => {
-        (el as HTMLElement).style.display = visible ? "" : "none";
-      });
-    };
-    toggleCloverFooter(true);
+    }
 
     getPaymentConfig()
       .then((cfg) => {
         if (!active) return;
         setPaymentEnvLabel(cfg.env === "production" ? "Clover Live" : "Clover Sandbox");
-        if (!cfg.apiAccessKey) {
-          setCloverError("Clover public key is not configured.");
-          return;
-        }
-        if ((window as any).Clover) {
-          mountCloverElements(cfg.apiAccessKey, cfg.merchantId);
-          return;
-        }
-        const existingScript = document.querySelector('script[data-clover-sdk="true"]') as HTMLScriptElement | null;
-        if (existingScript) {
-          existingScript.addEventListener("load", () =>
-            mountCloverElements(cfg.apiAccessKey, cfg.merchantId)
-          );
-          return;
-        }
-        const script = document.createElement("script");
-        script.src = cfg.sdkUrl || "https://checkout.sandbox.dev.clover.com/sdk.js";
-        script.async = true;
-        script.setAttribute("data-clover-sdk", "true");
-        script.onload = () => mountCloverElements(cfg.apiAccessKey, cfg.merchantId);
-        script.onerror = () => {
-          if (active) {
-            setCloverError(
-              "Unable to load Clover Hosted iFrame SDK. Check internet connectivity or script blockers."
-            );
-          }
-        };
-        document.head.appendChild(script);
+        setConfigError(null);
       })
       .catch(() => {
-        if (active) setCloverError("Unable to load Clover payment configuration from backend.");
+        if (active) setConfigError("Unable to load Clover payment configuration from backend.");
       });
 
     return () => {
       active = false;
-      toggleCloverFooter(false);
     };
-  }, [items.length]);
+  }, []);
+
+  const finalizePaidOrder = useCallback(
+    (orderData: PlacedOrderData) => {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("hoagy_pending_clover_order");
+        localStorage.setItem("hoagy_user_email", orderData.customerEmail);
+      }
+      setPendingSession(null);
+      setIsVerifyingPayment(false);
+      clearCart();
+      onOrderSuccess(orderData);
+    },
+    [clearCart, onOrderSuccess]
+  );
+
+  // Poll backend for Clover Hosted Checkout payment completion when a local checkout tab is open
+  useEffect(() => {
+    if (!pendingSession) return;
+    let active = true;
+    const checkStatus = async () => {
+      try {
+        const res = await verifyHostedCheckout({
+          order_id: pendingSession.orderId,
+          order_number: pendingSession.orderNumber,
+          checkout_session_id: pendingSession.checkoutSessionId,
+        });
+        if (active && res.paid) {
+          finalizePaidOrder(pendingSession.orderData);
+        }
+      } catch {
+        // Keep polling gently until confirmed or cancelled
+      }
+    };
+    const interval = setInterval(checkStatus, 4000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [pendingSession, finalizePaidOrder]);
+
+  const handleManualVerifyPayment = async () => {
+    if (!pendingSession) return;
+    setIsVerifyingPayment(true);
+    setCheckoutError(null);
+    try {
+      const res = await verifyHostedCheckout({
+        order_id: pendingSession.orderId,
+        order_number: pendingSession.orderNumber,
+        checkout_session_id: pendingSession.checkoutSessionId,
+      });
+      if (res.paid) {
+        finalizePaidOrder(pendingSession.orderData);
+      } else {
+        setCheckoutError(
+          "Payment has not shown as completed in Clover yet. Finish paying in the Clover tab, then click Check Payment Status again."
+        );
+      }
+    } catch (err: any) {
+      setCheckoutError(err?.message || "Could not check Clover payment status right now.");
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
 
   const apiCartItems = useMemo(
     () =>
@@ -360,29 +361,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         : "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649";
 
     try {
-      // 1. Tokenize payment card directly in Clover's Hosted iFrame (PCI SAQ-A)
-      if (!cloverRef.current || !cloverReady) {
-        setCheckoutError(
-          cloverError || "Secure payment fields are still loading. Please wait a moment and retry."
-        );
-        setIsSubmitting(false);
-        return;
-      }
-
-      const tokenResult = await cloverRef.current.createToken();
-      if (tokenResult?.errors && Object.keys(tokenResult.errors).length > 0) {
-        const msg = Object.values(tokenResult.errors).join(" ");
-        setCheckoutError(msg || "Please check your card details and try again.");
-        setIsSubmitting(false);
-        return;
-      }
-      if (!tokenResult?.token) {
-        setCheckoutError("Unable to tokenize payment card. Please re-enter your card information.");
-        setIsSubmitting(false);
-        return;
-      }
-
-      // 2. Persist order and validate 3-mile boundary + server pricing on Django
+      // 1. Validate cart & 3-mile boundary and create pending ApplicationOrder on Django
       const created = await createCheckoutOrder({
         customer_name: customerName,
         customer_email: customerEmail,
@@ -403,20 +382,23 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         items: apiCartItems,
       });
 
-      // 3. Execute tokenized card charge against Clover backend endpoint
-      const idemKey = `hh-web-${created.orderId}-${Date.now()}`;
-      await processCharge({
-        source: tokenResult.token,
-        amount_cents: created.cents.grandTotalCents,
+      // 2. Request a Clover Hosted Checkout URL (supports Card, Google Pay, Apple Pay on Clover)
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const session = await createHostedCheckout({
         order_id: created.orderId,
-        idempotency_key: idemKey,
+        order_number: created.orderNumber,
+        success_url: origin.startsWith("https://")
+          ? `${origin}/confirmation?order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
+        failure_url: origin.startsWith("https://")
+          ? `${origin}/checkout?clover_status=failed&order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
+        cancel_url: origin.startsWith("https://")
+          ? `${origin}/checkout?clover_status=cancelled&order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
       });
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem("hoagy_user_email", customerEmail);
-      }
-
-      const completedOrder: PlacedOrderData = {
+      const pendingOrderData: PlacedOrderData = {
         orderId: created.orderNumber,
         timestamp: new Date().toLocaleString("en-US", {
           month: "short",
@@ -428,7 +410,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         }),
         customerName,
         customerEmail,
-        customerPhone,
+        customerPhone: `+1 ${formatUSPhone(phoneDigits)}`,
         fulfillmentType,
         deliveryAddress: fullAddress,
         orderNotes,
@@ -439,13 +421,41 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         items: [...items],
       };
 
+      if (typeof window !== "undefined") {
+        localStorage.setItem(
+          "hoagy_pending_clover_order",
+          JSON.stringify({
+            orderId: created.orderId,
+            orderNumber: created.orderNumber,
+            checkoutSessionId: session.checkoutSessionId,
+            orderData: pendingOrderData,
+          })
+        );
+        localStorage.setItem("hoagy_user_email", customerEmail);
+      }
+
       setIsSubmitting(false);
-      clearCart();
-      onOrderSuccess(completedOrder);
+
+      // Live HTTPS redirect flows directly to Clover and returns to /confirmation?order=...
+      if (session.hasHttpsRedirect && typeof window !== "undefined") {
+        window.location.assign(session.checkoutUrl);
+        return;
+      }
+
+      // Local http://localhost dev: Clover disallows http redirectUrls, so open Clover checkout in a tab and verify automatically
+      if (typeof window !== "undefined") {
+        window.open(session.checkoutUrl, "_blank", "noopener");
+      }
+      setPendingSession({
+        orderId: created.orderId,
+        orderNumber: created.orderNumber,
+        checkoutSessionId: session.checkoutSessionId,
+        checkoutUrl: session.checkoutUrl,
+        orderData: pendingOrderData,
+      });
     } catch (err: any) {
-      // Surface real validation, card-decline, or connectivity errors without faking confirmation
       setCheckoutError(
-        err?.message || "Payment could not be processed. Please check your connection and try again."
+        err?.message || "Unable to open Clover Hosted Checkout. Please check your details and try again."
       );
       setIsSubmitting(false);
     }
@@ -777,29 +787,29 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                 {/* Opening Hours Notice */}
                 <div className="orders-policy-callout" style={{ marginBottom: "16px" }}>
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#ffb834"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    style={{ flexShrink: 0 }}
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <div className="orders-policy-text">
-                    <strong style={{ color: "var(--color-gold, #ffb834)" }}>
-                      Restaurant Schedule Verification
-                    </strong>
-                    <div>
-                      Orders are accepted during active restaurant operating hours. Live hours validation will synchronize with store schedule.
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#b85200"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      style={{ flexShrink: 0 }}
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <div className="orders-policy-text">
+                      <strong style={{ color: "#b85200" }}>
+                        Restaurant Schedule Verification
+                      </strong>
+                      <div>
+                        Orders are accepted during active restaurant operating hours. Live hours validation will synchronize with store schedule.
+                      </div>
                     </div>
-                  </div>
                 </div>
 
                 <div className="form-group">
@@ -817,7 +827,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
               </div>
 
-              {/* Card 4: Clover Payment Interface */}
+              {/* Card 4: Clover Hosted Checkout */}
               <div className="checkout-card">
                 <h2 className="checkout-card__title">
                   <span className="checkout-card__title-num">4</span>
@@ -827,15 +837,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <div className="payment-gateway-box">
                   <div className="payment-gateway-header">
                     <div>
-                      <strong style={{ color: "#18120e", fontSize: "0.95rem" }}>Clover Hosted iFrame</strong>
+                      <strong style={{ color: "#18120e", fontSize: "0.95rem" }}>
+                        Clover Hosted Checkout
+                      </strong>
                       <div style={{ fontSize: "0.78rem", color: "#57534e" }}>
-                        Encrypted tokenization powered by Clover SCL
+                        Pay securely on Clover&apos;s official payment page (like Razorpay Checkout)
                       </div>
                     </div>
                     <span className="payment-badge-sandbox">{paymentEnvLabel}</span>
                   </div>
 
-                  {cloverError ? (
+                  {configError && (
                     <div
                       role="alert"
                       style={{
@@ -848,91 +860,100 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         marginBottom: "10px",
                       }}
                     >
-                      {cloverError}
+                      {configError}
                     </div>
-                  ) : !cloverReady ? (
-                    <div style={{ fontSize: "0.82rem", color: "#57534e", padding: "8px 0" }}>
-                      Initializing secure Clover card fields...
-                    </div>
-                  ) : null}
+                  )}
 
-                  <div className="form-group" style={{ marginBottom: "12px" }}>
+                  {pendingSession ? (
                     <div
                       style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: "6px",
+                        padding: "14px",
+                        borderRadius: "10px",
+                        background: "#fff8ed",
+                        border: "1px solid rgba(243, 146, 0, 0.45)",
+                        color: "#18120e",
                       }}
                     >
-                      <label className="form-label" htmlFor="clover-card-number">Card Number</label>
-                      <span
+                      <div style={{ fontWeight: 700, fontSize: "0.92rem", marginBottom: "6px", color: "#b85200" }}>
+                        Complete Your Payment on Clover (Order #{pendingSession.orderNumber})
+                      </div>
+                      <p style={{ fontSize: "0.82rem", color: "#4a3e34", margin: "0 0 12px", lineHeight: 1.45 }}>
+                        Clover&apos;s payment page was opened in a new window. Complete payment there and we will automatically confirm your order here, or click the button below once you finish.
+                      </p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        <a
+                          href={pendingSession.checkoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="orders-action-btn orders-action-btn--secondary"
+                          style={{ textDecoration: "none" }}
+                        >
+                          Open Clover Payment Page
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleManualVerifyPayment}
+                          disabled={isVerifyingPayment}
+                          className="orders-action-btn orders-action-btn--primary"
+                        >
+                          {isVerifyingPayment ? "Checking Payment..." : "I've Completed Payment"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingSession(null)}
+                          className="orders-action-btn orders-action-btn--secondary"
+                          style={{ borderColor: "rgba(28,21,16,0.2)", color: "#4a3e34", background: "#fff" }}
+                        >
+                          Edit Order
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div
                         style={{
-                          fontSize: "0.7rem",
-                          color: "#b85200",
-                          fontWeight: 700,
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          background: "#ffffff",
+                          border: "1px solid rgba(28, 21, 16, 0.1)",
+                          fontSize: "0.84rem",
+                          color: "#4a3e34",
+                          lineHeight: 1.5,
                         }}
                       >
-                        VISA · MC · AMEX · DISC
-                      </span>
-                    </div>
-                    <div
-                      id="clover-card-number"
-                      className="form-input clover-mount-input"
-                    />
-                  </div>
+                        <div style={{ fontWeight: 700, color: "#18120e", marginBottom: "4px" }}>
+                          Accepted on Clover&apos;s Payment Screen:
+                        </div>
+                        <div>Credit / Debit Cards (Visa, Mastercard, Amex, Discover) · Google Pay (Chrome) · Apple Pay (Safari, on live HTTPS)</div>
+                        <div style={{ fontSize: "0.78rem", color: "#6b5f54", marginTop: "6px" }}>
+                          No card number is entered on our website. When you click <strong>Place Order &amp; Pay</strong>, Clover opens its official payment screen where you choose how to pay.
+                        </div>
+                      </div>
 
-                  <div className="form-row two-col">
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="clover-card-date">Expires (MM/YY)</label>
-                      <div
-                        id="clover-card-date"
-                        className="form-input clover-mount-input"
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="clover-card-cvv">Security Code (CVV)</label>
-                      <div
-                        id="clover-card-cvv"
-                        className="form-input clover-mount-input"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-group" style={{ marginTop: "12px" }}>
-                    <label className="form-label" htmlFor="clover-card-postal">Billing ZIP / Postal Code</label>
-                    <div
-                      id="clover-card-postal"
-                      className="form-input clover-mount-input"
-                    />
-                  </div>
-
-                  {paymentEnvLabel === "Clover Sandbox" && (
-                    <div
-                      style={{
-                        marginTop: "12px",
-                        padding: "10px 12px",
-                        borderRadius: "8px",
-                        background: "rgba(243, 146, 0, 0.08)",
-                        border: "1px dashed rgba(243, 146, 0, 0.4)",
-                        fontSize: "0.76rem",
-                        color: "#57534e",
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      <strong style={{ color: "#9a5b00" }}>Clover Sandbox Test Card:</strong>{" "}
-                      <code>4242 4242 4242 4242</code> (Visa Approve) or{" "}
-                      <code>4005 5717 0222 2222</code> (Decline) · Future Exp (e.g.{" "}
-                      <code>12/28</code>) · Any 3-digit CVV (<code>123</code>) · Any US ZIP (
-                      <code>60649</code>)
-                    </div>
+                      {paymentEnvLabel === "Clover Sandbox" && (
+                        <div
+                          style={{
+                            marginTop: "12px",
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            background: "rgba(243, 146, 0, 0.08)",
+                            border: "1px dashed rgba(243, 146, 0, 0.4)",
+                            fontSize: "0.76rem",
+                            color: "#57534e",
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          <strong style={{ color: "#9a5b00" }}>Clover Sandbox Test Card:</strong>{" "}
+                          Enter <code>4242 4242 4242 4242</code> on the Clover screen · Any future expiry (<code>12/28</code>) · Any 3-digit CVV (<code>123</code>) · Any US ZIP (<code>60649</code>)
+                        </div>
+                      )}
+                    </>
                   )}
 
                   <div
                     style={{
                       fontSize: "0.78rem",
-                      color: "#a8a29e",
+                      color: "#5c5249",
                       marginTop: "12px",
                       display: "flex",
                       alignItems: "center",
@@ -945,7 +966,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       height="14"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#ffb834"
+                      stroke="#b85200"
                       strokeWidth="2.2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -955,7 +976,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                     </svg>
-                    <span>PCI SAQ A compliant. Card details tokenized in Clover's vault without touching our web server.</span>
+                    <span>Secured by Clover Hosted Checkout (PCI compliant). Card details never touch our server.</span>
                   </div>
                 </div>
               </div>
@@ -1084,13 +1105,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <button
                   type="submit"
                   className="place-order-submit-btn"
-                  disabled={isSubmitting || Boolean(deliveryZoneError)}
+                  disabled={isSubmitting || Boolean(deliveryZoneError) || Boolean(pendingSession)}
                 >
                   {isSubmitting ? (
-                    <span>Confirming Order...</span>
+                    <span>Opening Clover Checkout...</span>
+                  ) : pendingSession ? (
+                    <span>Waiting for Clover Payment...</span>
                   ) : (
                     <>
-                      <span>Place Order</span>
+                      <span>Place Order &amp; Pay</span>
                       <span aria-hidden="true">•</span>
                       <span>${grandTotal.toFixed(2)}</span>
                     </>

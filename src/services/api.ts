@@ -128,6 +128,8 @@ export interface PaymentConfig {
   merchantId: string;
   env: string;
   sdkUrl: string;
+  paymentFlow?: string;
+  hostedCheckoutSupported?: boolean;
   taxRate: number;
   deliveryRadiusMiles: number;
   deliveryFee: number;
@@ -340,6 +342,45 @@ export async function processCharge(chargeData: {
   return apiRequest("/payments/charge/", {
     method: "POST",
     body: JSON.stringify(chargeData),
+  });
+}
+
+export async function createHostedCheckout(payload: {
+  order_id: number;
+  order_number?: string;
+  success_url?: string;
+  failure_url?: string;
+  cancel_url?: string;
+}): Promise<{
+  success: boolean;
+  checkoutUrl: string;
+  checkoutSessionId: string;
+  hasHttpsRedirect: boolean;
+  orderId: number;
+  orderNumber: string;
+  env: string;
+}> {
+  return apiRequest("/payments/hosted-checkout/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function verifyHostedCheckout(payload: {
+  order_id?: number;
+  order_number?: string;
+  checkout_session_id?: string;
+  clover_payment_id?: string;
+  clover_order_id?: string;
+}): Promise<{
+  paid: boolean;
+  status: string;
+  paymentStatus: string;
+  order?: any;
+}> {
+  return apiRequest("/payments/hosted-checkout/verify/", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

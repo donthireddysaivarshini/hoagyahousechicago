@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { useCart } from "../../context/CartContext";
+import { getOrderDetail, verifyHostedCheckout } from "../../services/api";
 import { PlacedOrderData } from "./CheckoutPage";
 import "../../styles/customer-pages.css";
 
@@ -13,8 +15,97 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
   onNavigateMenu,
   onNavigateOrders,
 }) => {
+  const { clearCart } = useCart();
+  const [resolvedOrder, setResolvedOrder] = useState<PlacedOrderData | null>(order);
+  const [isVerifyingRedirect, setIsVerifyingRedirect] = useState(false);
+
+  useEffect(() => {
+    if (order) {
+      setResolvedOrder(order);
+      return;
+    }
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlOrderNum = params.get("order") || "";
+    const urlSessionId = params.get("checkout_session_id") || params.get("sessionId") || "";
+    const urlPaymentId = params.get("paymentId") || "";
+    const urlCloverOrderId = params.get("orderId") || "";
+
+    let savedPending: any = null;
+    try {
+      const raw = localStorage.getItem("hoagy_pending_clover_order");
+      if (raw) savedPending = JSON.parse(raw);
+    } catch {
+      savedPending = null;
+    }
+
+    const targetOrderNumber = urlOrderNum || savedPending?.orderNumber || "";
+    const targetOrderId = savedPending?.orderId;
+    const targetSessionId = urlSessionId || savedPending?.checkoutSessionId || "";
+
+    if (!targetOrderNumber && !targetOrderId) return;
+
+    let active = true;
+    setIsVerifyingRedirect(true);
+    verifyHostedCheckout({
+      order_id: targetOrderId,
+      order_number: targetOrderNumber,
+      checkout_session_id: targetSessionId,
+      clover_payment_id: urlPaymentId || undefined,
+      clover_order_id: urlCloverOrderId || undefined,
+    })
+      .then(async (res) => {
+        if (!active) return;
+        const apiOrder =
+          res.order ||
+          (targetOrderNumber ? await getOrderDetail(targetOrderNumber).catch(() => null) : null);
+
+        if (apiOrder) {
+          setResolvedOrder({
+            orderId: apiOrder.orderId || apiOrder.order_number,
+            timestamp: apiOrder.timestamp || new Date().toLocaleString(),
+            customerName: apiOrder.customerName || apiOrder.customer_name || "",
+            customerEmail: apiOrder.customerEmail || apiOrder.customer_email || "",
+            customerPhone: apiOrder.customerPhone || apiOrder.customer_phone || "",
+            fulfillmentType: apiOrder.fulfillmentType || apiOrder.fulfillment_type || "PICKUP",
+            deliveryAddress: apiOrder.deliveryAddress || apiOrder.delivery_address || "",
+            orderNotes: apiOrder.orderNotes || apiOrder.order_notes || "",
+            subtotal: Number(apiOrder.subtotal || 0),
+            tax: Number(apiOrder.tax || 0),
+            deliveryFee: Number(apiOrder.deliveryFee || 0),
+            total: Number(apiOrder.total || 0),
+            items: (apiOrder.items || []).map((it: any) => ({
+              id: String(it.id),
+              name: it.name || it.item_name,
+              quantity: it.quantity || 1,
+              numericPrice: it.unitPrice ?? (it.numericPrice || 0) / Math.max(1, it.quantity || 1),
+              selectedOptions: it.selectedOptions || [],
+            })),
+          });
+          if (res.paid) {
+            clearCart();
+            localStorage.removeItem("hoagy_pending_clover_order");
+          }
+        } else if (savedPending?.orderData) {
+          setResolvedOrder(savedPending.orderData);
+          if (res.paid) {
+            clearCart();
+            localStorage.removeItem("hoagy_pending_clover_order");
+          }
+        }
+      })
+      .finally(() => {
+        if (active) setIsVerifyingRedirect(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [order, clearCart]);
+
   // Fallback data if navigated directly
-  const orderData = order || {
+  const orderData = resolvedOrder || {
     orderId: "HH-94820",
     timestamp: "Oct 30, 2026, 8:45 PM",
     customerName: "Alex Morgan",
@@ -56,16 +147,16 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
           {/* Top Hero Checkmark */}
           <div className="confirmation-hero">
             <div className="confirmation-badge-icon" aria-hidden="true">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ffb834" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#c46800" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
             <span className="confirmation-order-num">Order #{orderData.orderId}</span>
             <h1 className="customer-page-title" style={{ marginTop: "8px" }}>
-              Order Received!
+              {isVerifyingRedirect ? "Confirming Payment..." : "Order Received!"}
             </h1>
             <p className="customer-page-subtitle" style={{ margin: "6px auto 0" }}>
-              Thank you, <strong style={{ color: "#fff" }}>{orderData.customerName}</strong>. Your ticket has been submitted to the grill.
+              Thank you, <strong style={{ color: "#18120e" }}>{orderData.customerName}</strong>. Your ticket has been submitted to the grill.
             </p>
           </div>
 
@@ -113,7 +204,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
               {orderData.items.map((item: any, idx: number) => (
                 <div key={idx} className="confirmation-item-row">
                   <div>
-                    <div style={{ fontWeight: 700, color: "#fff8ee" }}>
+                    <div style={{ fontWeight: 700, color: "#18120e" }}>
                       {item.quantity}× {item.name}
                     </div>
                     {item.selectedOptions && item.selectedOptions.length > 0 && (
@@ -126,7 +217,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
                       </div>
                     )}
                   </div>
-                  <div style={{ fontWeight: 700, color: "var(--color-gold, #ffb834)" }}>
+                  <div style={{ fontWeight: 700, color: "#b85200" }}>
                     ${((item.numericPrice || 9.99) * item.quantity).toFixed(2)}
                   </div>
                 </div>

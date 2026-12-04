@@ -185,6 +185,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
     };
 
+    const toggleCloverFooter = (visible: boolean) => {
+      document.querySelectorAll(".clover-footer").forEach((el) => {
+        (el as HTMLElement).style.display = visible ? "" : "none";
+      });
+    };
+    toggleCloverFooter(true);
+
     getPaymentConfig()
       .then((cfg) => {
         if (!active) return;
@@ -224,6 +231,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     return () => {
       active = false;
+      toggleCloverFooter(false);
     };
   }, [items.length]);
 

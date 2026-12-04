@@ -92,7 +92,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         destination:
           (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
             ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
-            : o.deliveryAddress || o.delivery_address || "",
+            : `Local Delivery: ${o.deliveryAddress || o.delivery_address || "Chicago, IL"}`,
         couponCode: o.couponCode || undefined,
         paymentLast4: o.paymentSummary?.cardLast4 || undefined,
         items: (o.items || []).map((it: any) => ({
@@ -151,7 +151,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             destination:
               currentOrder.fulfillmentType === "PICKUP"
                 ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
-                : currentOrder.deliveryAddress,
+                : currentOrder.deliveryAddress?.startsWith("Local Delivery:")
+                ? currentOrder.deliveryAddress
+                : `Local Delivery: ${currentOrder.deliveryAddress}`,
             items: currentOrder.items.map((it: any) => ({
               productId: it.productId,
               variantId: it.variantId,
@@ -249,7 +251,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               height="44"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#ffb834"
+              stroke="#c46800"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -345,7 +347,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                       height="15"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#ffb834"
+                      stroke="#c46800"
                       strokeWidth="2.2"
                       strokeLinecap="round"
                       strokeLinejoin="round"

@@ -72,6 +72,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [cloverError, setCloverError] = useState<string | null>(null);
   const [paymentEnvLabel, setPaymentEnvLabel] = useState("Secure Vault");
   const [deliveryZoneError, setDeliveryZoneError] = useState<string | null>(null);
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string>("");
   const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -83,8 +86,53 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     deliveryFee: number;
     total: number;
     distanceMiles: number;
+    latitude?: number | null;
+    longitude?: number | null;
+    matchedAddress?: string;
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const formatUSPhone = (raw: string): string => {
+    let digits = raw.replace(/\D/g, "");
+    if (digits.length === 11 && digits.startsWith("1")) {
+      digits = digits.slice(1);
+    }
+    digits = digits.slice(0, 10);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  };
+
+  const getUSPhoneDigits = (raw: string): string => {
+    let digits = raw.replace(/\D/g, "");
+    if (digits.length === 11 && digits.startsWith("1")) {
+      digits = digits.slice(1);
+    }
+    return digits;
+  };
+
+  const handleUseCurrentGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setDeliveryZoneError("GPS location is not supported by this browser. Enter your Chicago street address.");
+      return;
+    }
+    setIsLocatingGps(true);
+    setDeliveryZoneError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setIsLocatingGps(false);
+      },
+      () => {
+        setIsLocatingGps(false);
+        setDeliveryZoneError("Unable to read your GPS location. Please allow location permission or type your full Chicago street address.");
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   // Load Clover Hosted iFrame SDK and mount tokenized SAQ-A card fields
   useEffect(() => {
@@ -207,6 +255,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 city: deliveryZip.trim().startsWith("606") ? "Chicago" : "",
                 state: deliveryZip.trim().startsWith("606") ? "IL" : "",
                 zipCode: deliveryZip,
+                ...(gpsCoords ? { latitude: gpsCoords.lat, longitude: gpsCoords.lng } : {}),
               }
             : undefined,
         couponCode: appliedCoupon || undefined,
@@ -222,6 +271,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             deliveryFee: res.summary.deliveryFee,
             total: res.summary.grandTotal,
             distanceMiles: res.deliveryDistanceMiles,
+            latitude: res.deliveryLatitude ?? gpsCoords?.lat ?? null,
+            longitude: res.deliveryLongitude ?? gpsCoords?.lng ?? null,
+            matchedAddress: res.matchedAddress,
           });
         })
         .catch((err) => {
@@ -238,6 +290,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 deliveryFee: s.deliveryFee,
                 total: s.grandTotal,
                 distanceMiles: err.data.calculatedDistanceMiles || 0,
+                latitude: err.data.breakdown?.deliveryLatitude ?? gpsCoords?.lat ?? null,
+                longitude: err.data.breakdown?.deliveryLongitude ?? gpsCoords?.lng ?? null,
+                matchedAddress: err.data.breakdown?.matchedAddress,
               });
             }
           }
@@ -248,7 +303,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [apiCartItems, fulfillmentType, deliveryAddress, deliveryZip, appliedCoupon, items.length]);
+  }, [apiCartItems, fulfillmentType, deliveryAddress, deliveryZip, gpsCoords, appliedCoupon, items.length]);
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
@@ -279,12 +334,21 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     e.preventDefault();
     if (items.length === 0) return;
 
+    const phoneDigits = getUSPhoneDigits(customerPhone);
+    if (phoneDigits.length !== 10) {
+      const msg = "Please enter a valid 10-digit US phone number (+1 XXX-XXX-XXXX).";
+      setPhoneError(msg);
+      setCheckoutError(msg);
+      return;
+    }
+    setPhoneError(null);
+
     setIsSubmitting(true);
     setCheckoutError(null);
 
     const fullAddress =
       fulfillmentType === "DELIVERY"
-        ? `${deliveryAddress}, Chicago, IL ${deliveryZip} (within 3-mile delivery radius)`
+        ? `${deliveryAddress}, ${deliveryZip.trim().startsWith("606") ? "Chicago, IL " : ""}${deliveryZip} (within 3-mile delivery radius)`
         : "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649";
 
     try {
@@ -314,7 +378,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const created = await createCheckoutOrder({
         customer_name: customerName,
         customer_email: customerEmail,
-        customer_phone: customerPhone,
+        customer_phone: `+1 ${formatUSPhone(phoneDigits)}`,
         fulfillment_type: fulfillmentType,
         delivery_address:
           fulfillmentType === "DELIVERY"
@@ -323,6 +387,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 city: deliveryZip.trim().startsWith("606") ? "Chicago" : "",
                 state: deliveryZip.trim().startsWith("606") ? "IL" : "",
                 zipCode: deliveryZip,
+                ...(gpsCoords ? { latitude: gpsCoords.lat, longitude: gpsCoords.lng } : {}),
               }
             : fullAddress,
         coupon_code: appliedCoupon || undefined,
@@ -493,6 +558,38 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
                 ) : (
                   <div className="delivery-fields">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      <span style={{ fontSize: "0.78rem", color: "#5c5249" }}>
+                        Street coordinates (lat/lng) verified within 3.0 driving miles
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleUseCurrentGps}
+                        disabled={isLocatingGps}
+                        className="orders-action-btn orders-action-btn--secondary"
+                        style={{
+                          minHeight: "34px",
+                          height: "34px",
+                          padding: "0 12px",
+                          fontSize: "0.75rem",
+                        }}
+                      >
+                        {isLocatingGps
+                          ? "Locating GPS..."
+                          : gpsCoords
+                          ? `GPS Locked (${gpsCoords.lat.toFixed(4)}, ${gpsCoords.lng.toFixed(4)})`
+                          : "Use My GPS Location"}
+                      </button>
+                    </div>
                     <div className="form-group" style={{ marginBottom: "12px" }}>
                       <label className="form-label" htmlFor="delivery-address">
                         Delivery Street Address (within 3 miles)
@@ -502,32 +599,39 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         type="text"
                         required
                         className="form-input"
-                        placeholder="Street Address & Apt / Suite / Unit"
+                        placeholder="7300 S Shore Dr, Apt 2B"
                         value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        onChange={(e) => {
+                          setGpsCoords(null);
+                          setDeliveryAddress(e.target.value);
+                        }}
                       />
                     </div>
                     <div className="form-row two-col">
                       <div className="form-group">
-                        <label className="form-label" htmlFor="delivery-city">City</label>
+                        <label className="form-label" htmlFor="delivery-city">City / Area</label>
                         <input
                           id="delivery-city"
                           type="text"
                           disabled
                           className="form-input form-input--disabled"
-                          value="Chicago, IL"
+                          value="Chicago, IL (Local Zone)"
                         />
                       </div>
                       <div className="form-group">
-                        <label className="form-label" htmlFor="delivery-zip">ZIP Code</label>
+                        <label className="form-label" htmlFor="delivery-zip">5-Digit US ZIP Code</label>
                         <input
                           id="delivery-zip"
                           type="text"
+                          inputMode="numeric"
                           required
                           className="form-input"
                           placeholder="60649"
                           value={deliveryZip}
-                          onChange={(e) => setDeliveryZip(e.target.value)}
+                          onChange={(e) => {
+                            setGpsCoords(null);
+                            setDeliveryZip(e.target.value);
+                          }}
                         />
                       </div>
                     </div>
@@ -558,9 +662,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           padding: "8px 12px",
                           fontSize: "0.8rem",
                           fontWeight: 600,
+                          lineHeight: 1.45,
                         }}
                       >
-                        ✓ {livePricing.distanceMiles} miles from 7116 S Yates Blvd — Eligible for local Chicago delivery
+                        <div>✓ {livePricing.distanceMiles} miles from 7116 S Yates Blvd — Eligible for local Chicago delivery</div>
+                        {(livePricing.matchedAddress || (livePricing.latitude && livePricing.longitude)) && (
+                          <div style={{ fontSize: "0.72rem", fontWeight: 500, marginTop: "2px", opacity: 0.9 }}>
+                            {livePricing.matchedAddress ? `${livePricing.matchedAddress} · ` : ""}
+                            {livePricing.latitude && livePricing.longitude
+                              ? `Coords: ${livePricing.latitude.toFixed(4)}, ${livePricing.longitude.toFixed(4)}`
+                              : ""}
+                          </div>
+                        )}
                       </div>
                     ) : null}
                   </div>
@@ -588,16 +701,48 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label" htmlFor="cust-phone">Phone Number</label>
-                    <input
-                      id="cust-phone"
-                      type="tel"
-                      required
-                      className="form-input"
-                      placeholder="(773) 891-2416"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                    />
+                    <label className="form-label" htmlFor="cust-phone">Phone Number (US +1 · 10 digits)</label>
+                    <div style={{ display: "flex", alignItems: "stretch", gap: "8px", minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          padding: "0 12px",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(28, 21, 16, 0.14)",
+                          background: "#f1ece5",
+                          color: "#4a3e34",
+                          fontWeight: 700,
+                          fontSize: "0.88rem",
+                          flexShrink: 0,
+                        }}
+                      >
+                        +1
+                      </span>
+                      <input
+                        id="cust-phone"
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        className="form-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="(773) 891-2416"
+                        value={customerPhone}
+                        onChange={(e) => {
+                          setPhoneError(null);
+                          setCustomerPhone(formatUSPhone(e.target.value));
+                        }}
+                      />
+                    </div>
+                    {phoneError ? (
+                      <span style={{ fontSize: "0.75rem", color: "#b91c1c", fontWeight: 600 }}>
+                        {phoneError}
+                      </span>
+                    ) : (
+                      <span className="form-input-hint">Format: +1 (773) 891-2416</span>
+                    )}
                   </div>
                 </div>
 
@@ -704,29 +849,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   ) : null}
 
                   <div className="form-group" style={{ marginBottom: "12px" }}>
-                    <label className="form-label" htmlFor="clover-card-number">Card Number</label>
-                    <div style={{ position: "relative" }}>
-                      <div
-                        id="clover-card-number"
-                        className="form-input clover-mount-input"
-                      />
-                      <div
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "6px",
+                      }}
+                    >
+                      <label className="form-label" htmlFor="clover-card-number">Card Number</label>
+                      <span
                         style={{
-                          position: "absolute",
-                          right: "12px",
-                          top: "50%",
-                          transform: "translateY(-50%)",
-                          display: "flex",
-                          gap: "6px",
-                          fontSize: "0.75rem",
+                          fontSize: "0.7rem",
                           color: "#b85200",
                           fontWeight: 700,
-                          pointerEvents: "none",
                         }}
                       >
                         VISA · MC · AMEX · DISC
-                      </div>
+                      </span>
                     </div>
+                    <div
+                      id="clover-card-number"
+                      className="form-input clover-mount-input"
+                    />
                   </div>
 
                   <div className="form-row two-col">
@@ -753,6 +899,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       className="form-input clover-mount-input"
                     />
                   </div>
+
+                  {paymentEnvLabel === "Clover Sandbox" && (
+                    <div
+                      style={{
+                        marginTop: "12px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        background: "rgba(243, 146, 0, 0.08)",
+                        border: "1px dashed rgba(243, 146, 0, 0.4)",
+                        fontSize: "0.76rem",
+                        color: "#57534e",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <strong style={{ color: "#9a5b00" }}>Clover Sandbox Test Card:</strong>{" "}
+                      <code>4242 4242 4242 4242</code> (Visa Approve) or{" "}
+                      <code>4005 5717 0222 2222</code> (Decline) · Future Exp (e.g.{" "}
+                      <code>12/28</code>) · Any 3-digit CVV (<code>123</code>) · Any US ZIP (
+                      <code>60649</code>)
+                    </div>
+                  )}
 
                   <div
                     style={{
@@ -822,20 +989,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 {/* Promo Code Input */}
-                <div style={{ display: "flex", gap: "8px", marginBottom: "10px" }}>
+                <div style={{ display: "flex", gap: "8px", marginBottom: "10px", width: "100%", minWidth: 0 }}>
                   <input
                     type="text"
                     className="form-input"
                     placeholder="Promo code (e.g. WELCOME10)"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
-                    style={{ flex: 1, padding: "8px 12px", fontSize: "0.85rem" }}
+                    style={{ flex: 1, minWidth: 0, padding: "8px 12px", fontSize: "0.85rem" }}
                   />
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
                     className="orders-action-btn orders-action-btn--secondary"
-                    style={{ padding: "8px 14px", width: "auto", fontSize: "0.82rem" }}
+                    style={{ padding: "8px 14px", width: "auto", fontSize: "0.82rem", flexShrink: 0 }}
                   >
                     Apply
                   </button>

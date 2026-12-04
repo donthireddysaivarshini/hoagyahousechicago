@@ -112,6 +112,10 @@ export interface CartCalculationResult {
   valid: boolean;
   fulfillmentType: "PICKUP" | "DELIVERY";
   deliveryDistanceMiles: number;
+  deliveryLatitude?: number | null;
+  deliveryLongitude?: number | null;
+  distanceMethod?: string;
+  matchedAddress?: string;
   maxAllowedMiles: number;
   deliveryEligible: boolean;
   deliveryMessage: string;
@@ -248,7 +252,9 @@ export async function calculateCart(payload: {
     modifier_ids?: number[];
   }>;
   fulfillmentType: "PICKUP" | "DELIVERY";
-  deliveryAddress?: { street?: string; city?: string; state?: string; zipCode?: string } | string;
+  deliveryAddress?:
+    | { street?: string; city?: string; state?: string; zipCode?: string; latitude?: number; longitude?: number }
+    | string;
   couponCode?: string;
   tipAmount?: number;
 }): Promise<CartCalculationResult> {
@@ -277,7 +283,9 @@ export async function createCheckoutOrder(orderData: {
   customer_email: string;
   customer_phone: string;
   fulfillment_type: "PICKUP" | "DELIVERY";
-  delivery_address?: string | { street?: string; city?: string; state?: string; zipCode?: string };
+  delivery_address?:
+    | string
+    | { street?: string; city?: string; state?: string; zipCode?: string; latitude?: number; longitude?: number };
   coupon_code?: string;
   order_notes?: string;
   items: Array<{

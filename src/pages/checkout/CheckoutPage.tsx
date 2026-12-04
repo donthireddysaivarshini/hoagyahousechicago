@@ -202,7 +202,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         fulfillmentType,
         deliveryAddress:
           fulfillmentType === "DELIVERY"
-            ? { street: deliveryAddress, city: "Chicago", state: "IL", zipCode: deliveryZip }
+            ? {
+                street: deliveryAddress,
+                city: deliveryZip.trim().startsWith("606") ? "Chicago" : "",
+                state: deliveryZip.trim().startsWith("606") ? "IL" : "",
+                zipCode: deliveryZip,
+              }
             : undefined,
         couponCode: appliedCoupon || undefined,
       })
@@ -313,7 +318,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         fulfillment_type: fulfillmentType,
         delivery_address:
           fulfillmentType === "DELIVERY"
-            ? { street: deliveryAddress, city: "Chicago", state: "IL", zipCode: deliveryZip }
+            ? {
+                street: deliveryAddress,
+                city: deliveryZip.trim().startsWith("606") ? "Chicago" : "",
+                state: deliveryZip.trim().startsWith("606") ? "IL" : "",
+                zipCode: deliveryZip,
+              }
             : fullAddress,
         coupon_code: appliedCoupon || undefined,
         order_notes: orderNotes,
@@ -521,7 +531,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         />
                       </div>
                     </div>
-                    {deliveryZoneError && (
+                    {deliveryZoneError ? (
                       <div
                         role="alert"
                         style={{
@@ -537,7 +547,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       >
                         {deliveryZoneError}
                       </div>
-                    )}
+                    ) : livePricing && livePricing.distanceMiles > 0 ? (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          backgroundColor: "rgba(21, 128, 61, 0.08)",
+                          border: "1px solid rgba(21, 128, 61, 0.3)",
+                          color: "#15803d",
+                          borderRadius: "8px",
+                          padding: "8px 12px",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        ✓ {livePricing.distanceMiles} miles from 7116 S Yates Blvd — Eligible for local Chicago delivery
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </div>

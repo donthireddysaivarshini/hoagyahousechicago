@@ -16,6 +16,8 @@ export interface SavedAddressItem {
   state: string;
   postal_code: string;
   delivery_notes?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   is_default: boolean;
 }
 

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth, type SavedAddressItem } from "../../context/AuthContext";
 import {
   APIError,
   calculateCart,
   createCheckoutOrder,
   createHostedCheckout,
+  createSavedAddress,
   getPaymentConfig,
   resolveMediaUrl,
   validateCoupon,
@@ -39,8 +40,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onBackToMenu,
   onOrderSuccess,
 }) => {
-  const { items, subtotal, clearCart } = useCart();
-  const { user } = useAuth();
+  const { items, subtotal, clearCart, showToast } = useCart();
+  const { user, refreshUser } = useAuth();
 
   const [fulfillmentType, setFulfillmentType] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [customerName, setCustomerName] = useState("");
@@ -48,6 +49,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryZip, setDeliveryZip] = useState("");
+  const [selectedAddressId, setSelectedAddressId] = useState<number | "new">("new");
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [orderNotes, setOrderNotes] = useState("");
 
   useEffect(() => {
@@ -57,16 +60,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     setCustomerPhone((prev) => prev || user.phone_number || "");
     const defaultAddr =
       user.saved_addresses?.find((a) => a.is_default) || user.saved_addresses?.[0];
-    if (defaultAddr) {
-      setDeliveryAddress((prev) =>
-        prev ||
-        [defaultAddr.street_address, defaultAddr.apartment_suite]
-          .filter(Boolean)
-          .join(", ")
+    if (defaultAddr && !deliveryAddress) {
+      setSelectedAddressId(defaultAddr.id);
+      setDeliveryAddress(
+        [defaultAddr.street_address, defaultAddr.apartment_suite].filter(Boolean).join(", ")
       );
-      setDeliveryZip((prev) => prev || defaultAddr.postal_code || "");
+      setDeliveryZip(defaultAddr.postal_code || "");
+      if (defaultAddr.latitude && defaultAddr.longitude) {
+        setGpsCoords({ lat: Number(defaultAddr.latitude), lng: Number(defaultAddr.longitude) });
+      }
     }
-  }, [user]);
+  }, [user, deliveryAddress]);
 
   // Clover Hosted Checkout state
   const [paymentEnvLabel, setPaymentEnvLabel] = useState("Clover Checkout");
@@ -136,11 +140,51 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const handleConfirmMapPin = (loc: MapPickedLocation) => {
     setIsMapModalOpen(false);
+    setSelectedAddressId("new");
     setGpsCoords({ lat: loc.lat, lng: loc.lng });
     if (loc.street) setDeliveryAddress(loc.street);
     if (loc.zipCode) setDeliveryZip(loc.zipCode);
     setDeliveryZoneError(null);
     setCheckoutError(null);
+  };
+
+  const handleSelectSavedAddress = (addr: SavedAddressItem) => {
+    setSelectedAddressId(addr.id);
+    setDeliveryAddress(
+      [addr.street_address, addr.apartment_suite].filter(Boolean).join(", ")
+    );
+    setDeliveryZip(addr.postal_code || "");
+    if (addr.latitude && addr.longitude) {
+      setGpsCoords({ lat: Number(addr.latitude), lng: Number(addr.longitude) });
+    } else {
+      setGpsCoords(null);
+    }
+    setDeliveryZoneError(null);
+    setCheckoutError(null);
+  };
+
+  const handleSaveCurrentAddress = async () => {
+    if (!user || !deliveryAddress.trim() || !deliveryZip.trim()) return;
+    setIsSavingAddress(true);
+    try {
+      const saved = await createSavedAddress({
+        label: user.saved_addresses?.length ? "Other" : "Home",
+        street_address: deliveryAddress.trim(),
+        city: "Chicago",
+        state: "IL",
+        postal_code: deliveryZip.trim(),
+        latitude: gpsCoords?.lat ?? livePricing?.latitude ?? null,
+        longitude: gpsCoords?.lng ?? livePricing?.longitude ?? null,
+        is_default: !user.saved_addresses || user.saved_addresses.length === 0,
+      });
+      await refreshUser();
+      if (saved?.id) setSelectedAddressId(saved.id);
+      showToast("Delivery address saved to your account!");
+    } catch (err: any) {
+      setCheckoutError(err?.message || "Could not save address to account.");
+    } finally {
+      setIsSavingAddress(false);
+    }
   };
 
   // Load Clover environment status (Sandbox vs Live) and surface cancel/failure notices if redirected back
@@ -589,6 +633,79 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
                 ) : (
                   <div className="delivery-fields">
+                    {/* Saved Addresses Picker for Logged-In Customers */}
+                    {user && user.saved_addresses && user.saved_addresses.length > 0 && (
+                      <div style={{ marginBottom: "14px" }}>
+                        <div className="form-label" style={{ marginBottom: "6px" }}>
+                          Saved Delivery Addresses
+                        </div>
+                        <div style={{ display: "grid", gap: "8px" }}>
+                          {user.saved_addresses.map((addr) => {
+                            const isPicked = selectedAddressId === addr.id;
+                            return (
+                              <button
+                                key={addr.id}
+                                type="button"
+                                onClick={() => handleSelectSavedAddress(addr)}
+                                style={{
+                                  textAlign: "left",
+                                  padding: "10px 12px",
+                                  borderRadius: "10px",
+                                  border: isPicked
+                                    ? "1.5px solid #d97706"
+                                    : "1px solid rgba(28, 21, 16, 0.12)",
+                                  background: isPicked ? "#fff8ed" : "#fbf8f4",
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div>
+                                  <div style={{ fontWeight: 700, fontSize: "0.82rem", color: "#b85200" }}>
+                                    {addr.label} {addr.is_default ? "· Default" : ""}
+                                  </div>
+                                  <div style={{ fontSize: "0.8rem", color: "#18120e" }}>
+                                    {addr.street_address}
+                                    {addr.apartment_suite ? `, ${addr.apartment_suite}` : ""} ({addr.postal_code})
+                                  </div>
+                                </div>
+                                <span style={{ fontSize: "0.74rem", fontWeight: 700, color: isPicked ? "#b85200" : "#5c5249" }}>
+                                  {isPicked ? "Selected ✓" : "Use"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAddressId("new");
+                              setDeliveryAddress("");
+                              setDeliveryZip("");
+                              setGpsCoords(null);
+                            }}
+                            style={{
+                              textAlign: "left",
+                              padding: "8px 12px",
+                              borderRadius: "10px",
+                              border:
+                                selectedAddressId === "new"
+                                  ? "1.5px solid #d97706"
+                                  : "1px dashed rgba(28, 21, 16, 0.2)",
+                              background: selectedAddressId === "new" ? "#fff8ed" : "#ffffff",
+                              cursor: "pointer",
+                              fontSize: "0.8rem",
+                              fontWeight: 700,
+                              color: "#4a3e34",
+                            }}
+                          >
+                            + Enter a New Delivery Address
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div
                       style={{
                         display: "flex",
@@ -645,6 +762,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder="7300 S Shore Dr, Apt 2B"
                         value={deliveryAddress}
                         onChange={(e) => {
+                          setSelectedAddressId("new");
                           setGpsCoords(null);
                           setDeliveryAddress(e.target.value);
                         }}
@@ -672,12 +790,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           placeholder="60649"
                           value={deliveryZip}
                           onChange={(e) => {
+                            setSelectedAddressId("new");
                             setGpsCoords(null);
                             setDeliveryZip(e.target.value);
                           }}
                         />
                       </div>
                     </div>
+                    {user &&
+                      selectedAddressId === "new" &&
+                      deliveryAddress.trim().length > 4 &&
+                      deliveryZip.trim().length === 5 &&
+                      (user.saved_addresses?.length || 0) < 3 && (
+                        <div style={{ marginTop: "8px" }}>
+                          <button
+                            type="button"
+                            onClick={handleSaveCurrentAddress}
+                            disabled={isSavingAddress}
+                            className="orders-action-btn orders-action-btn--secondary"
+                            style={{ height: "34px", minHeight: "34px", padding: "0 12px", fontSize: "0.75rem" }}
+                          >
+                            {isSavingAddress ? "Saving..." : "+ Save This Address to My Account"}
+                          </button>
+                        </div>
+                      )}
                     {deliveryZoneError ? (
                       <div
                         role="alert"

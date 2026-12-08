@@ -518,6 +518,7 @@ const AppContent: React.FC = () => {
         >
           <AuthPage
             initialMode={authInitialMode}
+            onTrackGuestOrder={navigateToOrders}
             onSuccess={() => {
               const target =
                 redirectAfterLogin && redirectAfterLogin !== "auth"

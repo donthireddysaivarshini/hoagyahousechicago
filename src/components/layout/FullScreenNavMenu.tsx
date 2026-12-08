@@ -91,41 +91,17 @@ export const FullScreenNavMenu: React.FC<FullScreenNavMenuProps> = ({
     },
     {
       num: "05",
-      id: "orders",
-      label: "MY ORDERS",
-      onClick: () => {
-        onClose();
-        if (onNavigateOrders) {
-          onNavigateOrders();
-        }
-      },
-      isActive: currentView === "orders",
-    },
-    {
-      num: "06",
-      id: "profile",
-      label: "MY ACCOUNT / PROFILE",
+      id: "account",
+      label: "ACCOUNT",
       onClick: () => {
         onClose();
         if (onNavigateProfile) {
           onNavigateProfile();
-        }
-      },
-      isActive: currentView === "profile",
-    },
-    {
-      num: "07",
-      id: "login",
-      label: "LOGIN / ACCOUNT",
-      onClick: () => {
-        onClose();
-        if (onNavigateAuth) {
+        } else if (onNavigateAuth) {
           onNavigateAuth();
-        } else {
-          window.location.hash = "auth";
         }
       },
-      isActive: currentView === "auth",
+      isActive: currentView === "profile" || currentView === "auth" || currentView === "orders",
     },
   ];
 

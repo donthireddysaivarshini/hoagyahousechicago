@@ -491,11 +491,19 @@ export async function createSavedAddress(payload: {
   state?: string;
   postal_code: string;
   delivery_notes?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   is_default?: boolean;
 }): Promise<any> {
   return apiRequest("/auth/addresses/", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function setDefaultSavedAddress(id: number): Promise<any> {
+  return apiRequest(`/auth/addresses/${id}/set-default/`, {
+    method: "POST",
   });
 }
 

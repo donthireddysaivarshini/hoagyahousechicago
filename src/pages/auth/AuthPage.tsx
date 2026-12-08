@@ -11,12 +11,14 @@ export interface AuthPageProps {
   initialMode?: AuthMode;
   onSuccess?: () => void;
   onBackToStore?: () => void;
+  onTrackGuestOrder?: () => void;
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   initialMode = "login",
   onSuccess,
   onBackToStore,
+  onTrackGuestOrder,
 }) => {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [otpTarget, setOtpTarget] = useState<string>("your email");
@@ -45,6 +47,45 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       </div>
 
       <div className="auth-split-pane">
+        {onTrackGuestOrder && (
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "420px",
+              margin: "0 auto 14px",
+              padding: "10px 14px",
+              borderRadius: "12px",
+              background: "#fff8ed",
+              border: "1px solid rgba(243, 146, 0, 0.35)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              flexWrap: "wrap",
+              fontSize: "0.82rem",
+              color: "#4a3e34",
+            }}
+          >
+            <span>Ordered without signing in?</span>
+            <button
+              type="button"
+              onClick={onTrackGuestOrder}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#b85200",
+                fontWeight: 800,
+                cursor: "pointer",
+                padding: 0,
+                textDecoration: "underline",
+                textUnderlineOffset: "3px",
+              }}
+            >
+              Track Guest Order →
+            </button>
+          </div>
+        )}
+
         {mode === "login" && (
           <LoginPage
             onSuccess={onSuccess}

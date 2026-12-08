@@ -97,13 +97,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }, [user, accountOrders, loadAccountOrders]);
 
   const email = user?.email || "";
-  const initials = useMemo(() => {
-    const src = (name || email || "HH").trim();
-    const parts = src.split(/\s+/);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-    return src.slice(0, 2).toUpperCase();
+  const firstLetter = useMemo(() => {
+    const src = (name || email || "H").trim();
+    return src.charAt(0).toUpperCase() || "H";
   }, [name, email]);
 
   const showToast = (msg: string) => {
@@ -288,15 +284,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           {/* Left Column: Account Summary & 3 Section Switcher */}
           <aside className="profile-sidebar-card">
             <div className="profile-avatar-wrap" aria-hidden="true">
-              {user?.avatar_url ? (
-                <img
-                  src={user.avatar_url}
-                  alt={name || email}
-                  style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
-                />
-              ) : (
-                initials
-              )}
+              {firstLetter}
             </div>
             <h2 className="profile-name">{name || "Hoagy House Member"}</h2>
             <div className="profile-email">{email}</div>
@@ -351,10 +339,25 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
               <button
                 type="button"
-                className="profile-signout-btn"
+                className="profile-action-btn profile-action-btn--logout"
                 onClick={handleSignOutClick}
               >
-                Sign Out
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>Logout</span>
               </button>
             </div>
           </aside>

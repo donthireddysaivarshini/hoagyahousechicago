@@ -559,20 +559,21 @@
 }
 
 .profile-avatar-wrap {
-  width: 80px;
-  height: 80px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
-  background: #fdfaf7;
+  background: linear-gradient(135deg, #fff6e6 0%, #ffe6bf 100%);
   border: 2px solid #f39200;
-  color: #c46800;
+  color: #b85200;
   font-family: var(--font-display, "Outfit", sans-serif);
-  font-size: 1.85rem;
+  font-size: 2rem;
   font-weight: 800;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto 14px;
-  box-shadow: 0 0 16px rgba(243, 146, 0, 0.15);
+  box-shadow: 0 4px 16px rgba(243, 146, 0, 0.16);
 }
 
 .profile-name {
@@ -665,22 +666,17 @@
   transform: translateY(-2px);
 }
 
-.profile-signout-btn {
-  background: none;
-  border: none;
-  color: #5c5249;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 10px;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  transition: color 0.2s ease;
+.profile-action-btn--logout {
+  background: #fff5f5;
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  color: #b91c1c;
 }
 
-.profile-signout-btn:hover {
-  color: #b91c1c;
+.profile-action-btn--logout:hover {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
+  transform: translateY(-2px);
 }
 
 .profile-details-card {

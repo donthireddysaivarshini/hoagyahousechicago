@@ -28,7 +28,7 @@ interface HistoricalOrder {
   id: string;
   rawStatus: string;
   date: string;
-  status: "fulfilled" | "kitchen" | "confirmed";
+  status: "fulfilled" | "kitchen" | "confirmed" | "cancelled";
   statusLabel: string;
   fulfillmentType: "PICKUP" | "DELIVERY";
   destination: string;
@@ -49,8 +49,9 @@ const ACTIVE_STATUSES = new Set([
   "OUT_FOR_DELIVERY",
 ]);
 
-function mapBackendStatus(raw: string): "fulfilled" | "kitchen" | "confirmed" {
+function mapBackendStatus(raw: string): "fulfilled" | "kitchen" | "confirmed" | "cancelled" {
   if (raw === "COMPLETED") return "fulfilled";
+  if (raw === "CANCELLED") return "cancelled";
   if (raw === "PREPARING" || raw === "READY_FOR_PICKUP" || raw === "OUT_FOR_DELIVERY") {
     return "kitchen";
   }
@@ -140,14 +141,23 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     fetchOrders();
   }, [fetchOrders]);
 
-  // Poll every 20s while there is an active order awaiting kitchen/delivery completion
+  // Poll every 8s while there is an active order and refresh when tab regains focus
   useEffect(() => {
+    const onFocus = () => {
+      fetchOrders();
+    };
+    window.addEventListener("focus", onFocus);
     const hasActiveOrder = apiOrders.some((o) => ACTIVE_STATUSES.has(o.rawStatus));
-    if (!hasActiveOrder) return;
+    if (!hasActiveOrder) {
+      return () => window.removeEventListener("focus", onFocus);
+    }
     const interval = setInterval(() => {
       fetchOrders();
-    }, 20000);
-    return () => clearInterval(interval);
+    }, 8000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      clearInterval(interval);
+    };
   }, [apiOrders, fetchOrders]);
 
   const liveIds = new Set(apiOrders.map((o) => o.id));
@@ -366,6 +376,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                         className={`order-status-pill ${
                           order.status === "fulfilled"
                             ? "fulfilled"
+                            : order.status === "cancelled"
+                            ? "cancelled"
                             : order.status === "kitchen"
                             ? "kitchen"
                             : "confirmed"

@@ -78,6 +78,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     loadAccountOrders();
   }, [user, loadAccountOrders]);
 
+  // Keep My Orders live-synced when admin updates status & clicks Save
+  useEffect(() => {
+    if (!user) return;
+    const onFocus = () => loadAccountOrders();
+    window.addEventListener("focus", onFocus);
+    const hasActive = accountOrders.some(
+      (o) => o.status && o.status !== "COMPLETED" && o.status !== "CANCELLED"
+    );
+    if (!hasActive) {
+      return () => window.removeEventListener("focus", onFocus);
+    }
+    const timer = setInterval(loadAccountOrders, 8000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, [user, accountOrders, loadAccountOrders]);
+
   const email = user?.email || "";
   const initials = useMemo(() => {
     const src = (name || email || "HH").trim();
@@ -444,6 +462,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       const pillClass =
                         rawStatus === "COMPLETED"
                           ? "fulfilled"
+                          : rawStatus === "CANCELLED"
+                          ? "cancelled"
                           : rawStatus === "PREPARING" || rawStatus === "READY_FOR_PICKUP" || rawStatus === "OUT_FOR_DELIVERY"
                           ? "kitchen"
                           : "confirmed";

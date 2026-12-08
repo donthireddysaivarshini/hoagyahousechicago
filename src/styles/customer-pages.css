@@ -1850,3 +1850,9 @@
   color: #3d332a;
   border: 1px solid rgba(28, 21, 16, 0.18);
 }
+
+.order-status-pill.cancelled {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}

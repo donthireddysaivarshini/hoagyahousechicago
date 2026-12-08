@@ -22,6 +22,7 @@ import { CartProvider, useCart } from "./context/CartContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CartDrawer from "./components/cart/CartDrawer";
 import ScrollToTopButton from "./components/common/ScrollToTopButton";
+import LiveStatusCartDock from "./components/common/LiveStatusCartDock";
 
 type ViewType =
   | "home"
@@ -579,6 +580,11 @@ const AppContent: React.FC = () => {
             onNavigateToCheckout={navigateToCheckout}
           />
           <ScrollToTopButton />
+          <LiveStatusCartDock
+            currentView={currentView}
+            currentOrder={currentPlacedOrder}
+            onTrackOrder={navigateToOrders}
+          />
           <OrderModal
             isOpen={isOrderModalOpen}
             onClose={() => setIsOrderModalOpen(false)}

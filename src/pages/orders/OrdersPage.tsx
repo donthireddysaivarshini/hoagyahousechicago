@@ -66,21 +66,29 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const { user, isAuthenticated } = useAuth();
   const [reorderSuccessId, setReorderSuccessId] = useState<string | null>(null);
   const [apiOrders, setApiOrders] = useState<HistoricalOrder[]>([]);
-  const [guestLookupEmail, setGuestLookupEmail] = useState("");
+  const [guestLookupQuery, setGuestLookupQuery] = useState("");
+  const [submittedGuestQuery, setSubmittedGuestQuery] = useState("");
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
 
+  const savedGuestEmail =
+    typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null;
+
+  const activeGuestQuery = submittedGuestQuery.trim();
+  const isOrderNumberLookup = activeGuestQuery.length > 0 && !activeGuestQuery.includes("@");
   const effectiveEmail =
     user?.email ||
     currentOrder?.customerEmail ||
-    guestLookupEmail.trim() ||
-    (typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null) ||
+    (activeGuestQuery && !isOrderNumberLookup ? activeGuestQuery : "") ||
+    savedGuestEmail ||
     undefined;
 
   const fetchOrders = useCallback(async () => {
-    if (!isAuthenticated && !effectiveEmail) return;
+    if (!isAuthenticated && !effectiveEmail && !isOrderNumberLookup) return;
     setIsLoadingOrders(true);
     try {
-      const list = await getOrderHistory(isAuthenticated ? undefined : effectiveEmail);
+      const list = isOrderNumberLookup
+        ? await getOrderHistory(undefined, activeGuestQuery)
+        : await getOrderHistory(isAuthenticated && !activeGuestQuery ? undefined : effectiveEmail);
       if (!Array.isArray(list)) return;
       const mapped: HistoricalOrder[] = list.map((o: any) => ({
         id: o.orderId || o.order_number || String(o.id),
@@ -121,7 +129,12 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [isAuthenticated, effectiveEmail]);
+  }, [isAuthenticated, effectiveEmail, isOrderNumberLookup, activeGuestQuery]);
+
+  const handleGuestLookupSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittedGuestQuery(guestLookupQuery.trim());
+  };
 
   useEffect(() => {
     fetchOrders();
@@ -242,6 +255,57 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           </div>
         </div>
 
+        {/* Guest Order Finder (works anytime without logging in) */}
+        {!isAuthenticated && (
+          <form
+            onSubmit={handleGuestLookupSubmit}
+            style={{
+              background: "#ffffff",
+              border: "1px solid rgba(28, 21, 16, 0.1)",
+              borderRadius: "14px",
+              padding: "14px 16px",
+              marginBottom: "20px",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px",
+              alignItems: "center",
+              boxShadow: "0 4px 14px rgba(28, 21, 16, 0.04)",
+            }}
+          >
+            <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <label
+                htmlFor="guest-order-lookup"
+                style={{
+                  display: "block",
+                  fontSize: "0.74rem",
+                  fontWeight: 700,
+                  color: "#5c5249",
+                  marginBottom: "4px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Track Guest Order (No Login Needed)
+              </label>
+              <input
+                id="guest-order-lookup"
+                type="text"
+                className="form-input"
+                placeholder="Enter Order # (e.g. HH-2612-U8IW) or your email"
+                value={guestLookupQuery}
+                onChange={(e) => setGuestLookupQuery(e.target.value)}
+              />
+            </div>
+            <button
+              type="submit"
+              className="orders-action-btn orders-action-btn--primary"
+              style={{ width: "auto", alignSelf: "flex-end" }}
+            >
+              Find Order
+            </button>
+          </form>
+        )}
+
         {/* Empty State */}
         {allOrders.length === 0 ? (
           <div className="orders-empty-state">
@@ -269,34 +333,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             <p className="orders-empty-desc">
               {isAuthenticated
                 ? "Your live kitchen updates and meal receipts will appear here once you place an order."
-                : "Enter your order email address below to look up guest orders, or explore our menu."}
+                : "Enter your order number (e.g. HH-2612-U8IW) or email above to check your order status."}
             </p>
-            {!isAuthenticated && (
-              <div
-                style={{
-                  display: "flex",
-                  gap: "8px",
-                  maxWidth: "360px",
-                  margin: "0 auto 16px",
-                }}
-              >
-                <input
-                  type="email"
-                  className="form-input"
-                  placeholder="Lookup by order email..."
-                  value={guestLookupEmail}
-                  onChange={(e) => setGuestLookupEmail(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="orders-action-btn orders-action-btn--secondary"
-                  style={{ width: "auto", padding: "0 16px" }}
-                  onClick={fetchOrders}
-                >
-                  Find
-                </button>
-              </div>
-            )}
             <button
               type="button"
               className="orders-action-btn orders-action-btn--primary"

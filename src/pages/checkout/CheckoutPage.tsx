@@ -12,6 +12,7 @@ import {
   verifyHostedCheckout,
 } from "../../services/api";
 import "../../styles/customer-pages.css";
+import { DeliveryMapModal, MapPickedLocation } from "../../components/common/DeliveryMapModal";
 
 export interface PlacedOrderData {
   orderId: string;
@@ -80,7 +81,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [deliveryZoneError, setDeliveryZoneError] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [isMapModalOpen, setIsMapModalOpen] = useState(false);
+  const [mapAutoLocate, setMapAutoLocate] = useState(false);
+  const [backendConfig, setBackendConfig] = useState<{
+    taxRate: number;
+    deliveryFee: number;
+    deliveryRadiusMiles: number;
+  }>({
+    taxRate: 0.1025,
+    deliveryFee: 3.99,
+    deliveryRadiusMiles: 3.0,
+  });
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string>("");
@@ -118,27 +129,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return digits;
   };
 
-  const handleUseCurrentGps = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setDeliveryZoneError("GPS location is not supported by this browser. Enter your Chicago street address.");
-      return;
-    }
-    setIsLocatingGps(true);
+  const handleOpenMapPicker = (autoGps = false) => {
+    setMapAutoLocate(autoGps);
+    setIsMapModalOpen(true);
+  };
+
+  const handleConfirmMapPin = (loc: MapPickedLocation) => {
+    setIsMapModalOpen(false);
+    setGpsCoords({ lat: loc.lat, lng: loc.lng });
+    if (loc.street) setDeliveryAddress(loc.street);
+    if (loc.zipCode) setDeliveryZip(loc.zipCode);
     setDeliveryZoneError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsCoords({
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        });
-        setIsLocatingGps(false);
-      },
-      () => {
-        setIsLocatingGps(false);
-        setDeliveryZoneError("Unable to read your GPS location. Please allow location permission or type your full Chicago street address.");
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    setCheckoutError(null);
   };
 
   // Load Clover environment status (Sandbox vs Live) and surface cancel/failure notices if redirected back
@@ -162,6 +164,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       .then((cfg) => {
         if (!active) return;
         setPaymentEnvLabel(cfg.env === "production" ? "Clover Live" : "Clover Sandbox");
+        setBackendConfig({
+          taxRate: typeof cfg.taxRate === "number" ? cfg.taxRate : 0.1025,
+          deliveryFee: typeof cfg.deliveryFee === "number" ? cfg.deliveryFee : 3.99,
+          deliveryRadiusMiles: typeof cfg.deliveryRadiusMiles === "number" ? cfg.deliveryRadiusMiles : 3.0,
+        });
         setConfigError(null);
       })
       .catch(() => {
@@ -331,12 +338,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
-  // Calculations (live Django values with instant local fallback)
-  const taxRate = 0.1025;
+  // Calculations (100% live Django values, using backend config rates while recalculating)
+  const taxRate = backendConfig.taxRate;
   const displaySubtotal = livePricing ? livePricing.subtotal : subtotal;
   const displayDiscount = livePricing ? livePricing.discount : 0;
   const displayTax = livePricing ? livePricing.tax : subtotal * taxRate;
-  const deliveryFee = livePricing ? livePricing.deliveryFee : fulfillmentType === "DELIVERY" ? 3.99 : 0.0;
+  const deliveryFee = livePricing
+    ? livePricing.deliveryFee
+    : fulfillmentType === "DELIVERY"
+    ? backendConfig.deliveryFee
+    : 0.0;
   const grandTotal = livePricing ? livePricing.total : displaySubtotal - displayDiscount + displayTax + deliveryFee;
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -545,7 +556,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </svg>
                       )}
                     </div>
-                    <span className="fulfillment-tab__desc">Within 3 miles ($3.99 fee)</span>
+                    <span className="fulfillment-tab__desc">
+                      Within {backendConfig.deliveryRadiusMiles} miles (${backendConfig.deliveryFee.toFixed(2)} fee)
+                    </span>
                   </div>
                 </div>
 
@@ -556,7 +569,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       height="18"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#ffb834"
+                      stroke="#b85200"
                       strokeWidth="2.2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -567,9 +580,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <circle cx="12" cy="10" r="3" />
                     </svg>
                     <div>
-                      <strong style={{ color: "#fff" }}>Hoagy House South Side Chicago</strong>
+                      <strong style={{ color: "#18120e" }}>Hoagy House South Side Chicago</strong>
                       <div>7116 S Yates Blvd, Chicago, IL 60649</div>
-                      <div style={{ marginTop: "4px", color: "var(--color-gold, #ffb834)" }}>
+                      <div style={{ marginTop: "4px", color: "#b85200", fontWeight: 600 }}>
                         Estimated ready time: 15–25 minutes
                       </div>
                     </div>
@@ -587,26 +600,38 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       }}
                     >
                       <span style={{ fontSize: "0.78rem", color: "#5c5249" }}>
-                        Street coordinates (lat/lng) verified within 3.0 driving miles
+                        Verified within {backendConfig.deliveryRadiusMiles} driving miles
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleUseCurrentGps}
-                        disabled={isLocatingGps}
-                        className="orders-action-btn orders-action-btn--secondary"
-                        style={{
-                          minHeight: "34px",
-                          height: "34px",
-                          padding: "0 12px",
-                          fontSize: "0.75rem",
-                        }}
-                      >
-                        {isLocatingGps
-                          ? "Locating GPS..."
-                          : gpsCoords
-                          ? `GPS Locked (${gpsCoords.lat.toFixed(4)}, ${gpsCoords.lng.toFixed(4)})`
-                          : "Use My GPS Location"}
-                      </button>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMapPicker(false)}
+                          className="orders-action-btn orders-action-btn--secondary"
+                          style={{
+                            minHeight: "34px",
+                            height: "34px",
+                            padding: "0 12px",
+                            fontSize: "0.75rem",
+                          }}
+                        >
+                          Pick Pin on Map
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMapPicker(true)}
+                          className="orders-action-btn orders-action-btn--secondary"
+                          style={{
+                            minHeight: "34px",
+                            height: "34px",
+                            padding: "0 12px",
+                            fontSize: "0.75rem",
+                          }}
+                        >
+                          {gpsCoords
+                            ? `GPS Pin (${gpsCoords.lat.toFixed(4)}, ${gpsCoords.lng.toFixed(4)})`
+                            : "Use My GPS Location"}
+                        </button>
+                      </div>
                     </div>
                     <div className="form-group" style={{ marginBottom: "12px" }}>
                       <label className="form-label" htmlFor="delivery-address">
@@ -838,13 +863,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <div className="payment-gateway-header">
                     <div>
                       <strong style={{ color: "#18120e", fontSize: "0.95rem" }}>
-                        Clover Hosted Checkout
+                        Secure Clover Checkout
                       </strong>
-                      <div style={{ fontSize: "0.78rem", color: "#57534e" }}>
-                        Pay securely on Clover&apos;s official payment page (like Razorpay Checkout)
+                      <div style={{ fontSize: "0.8rem", color: "#57534e" }}>
+                        Pay with Credit/Debit Card, Google Pay, or Apple Pay on Clover
                       </div>
                     </div>
-                    <span className="payment-badge-sandbox">{paymentEnvLabel}</span>
+                    {paymentEnvLabel === "Clover Sandbox" && (
+                      <span className="payment-badge-sandbox">Sandbox Test</span>
+                    )}
                   </div>
 
                   {configError && (
@@ -875,10 +902,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: "0.92rem", marginBottom: "6px", color: "#b85200" }}>
-                        Complete Your Payment on Clover (Order #{pendingSession.orderNumber})
+                        Finish Payment in Clover (Order #{pendingSession.orderNumber})
                       </div>
                       <p style={{ fontSize: "0.82rem", color: "#4a3e34", margin: "0 0 12px", lineHeight: 1.45 }}>
-                        Clover&apos;s payment page was opened in a new window. Complete payment there and we will automatically confirm your order here, or click the button below once you finish.
+                        Complete your payment in the Clover window. Once finished, your order will be confirmed automatically.
                       </p>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                         <a
@@ -888,7 +915,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           className="orders-action-btn orders-action-btn--secondary"
                           style={{ textDecoration: "none" }}
                         >
-                          Open Clover Payment Page
+                          Open Clover Page
                         </a>
                         <button
                           type="button"
@@ -896,7 +923,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           disabled={isVerifyingPayment}
                           className="orders-action-btn orders-action-btn--primary"
                         >
-                          {isVerifyingPayment ? "Checking Payment..." : "I've Completed Payment"}
+                          {isVerifyingPayment ? "Checking..." : "Check Payment Status"}
                         </button>
                         <button
                           type="button"
@@ -908,47 +935,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </button>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div
-                        style={{
-                          padding: "12px 14px",
-                          borderRadius: "10px",
-                          background: "#ffffff",
-                          border: "1px solid rgba(28, 21, 16, 0.1)",
-                          fontSize: "0.84rem",
-                          color: "#4a3e34",
-                          lineHeight: 1.5,
-                        }}
-                      >
-                        <div style={{ fontWeight: 700, color: "#18120e", marginBottom: "4px" }}>
-                          Accepted on Clover&apos;s Payment Screen:
-                        </div>
-                        <div>Credit / Debit Cards (Visa, Mastercard, Amex, Discover) · Google Pay (Chrome) · Apple Pay (Safari, on live HTTPS)</div>
-                        <div style={{ fontSize: "0.78rem", color: "#6b5f54", marginTop: "6px" }}>
-                          No card number is entered on our website. When you click <strong>Place Order &amp; Pay</strong>, Clover opens its official payment screen where you choose how to pay.
-                        </div>
-                      </div>
-
-                      {paymentEnvLabel === "Clover Sandbox" && (
-                        <div
-                          style={{
-                            marginTop: "12px",
-                            padding: "10px 12px",
-                            borderRadius: "8px",
-                            background: "rgba(243, 146, 0, 0.08)",
-                            border: "1px dashed rgba(243, 146, 0, 0.4)",
-                            fontSize: "0.76rem",
-                            color: "#57534e",
-                            lineHeight: 1.5,
-                          }}
-                        >
-                          <strong style={{ color: "#9a5b00" }}>Clover Sandbox Test Card:</strong>{" "}
-                          Enter <code>4242 4242 4242 4242</code> on the Clover screen · Any future expiry (<code>12/28</code>) · Any 3-digit CVV (<code>123</code>) · Any US ZIP (<code>60649</code>)
-                        </div>
-                      )}
-                    </>
-                  )}
+                  ) : paymentEnvLabel === "Clover Sandbox" ? (
+                    <div
+                      style={{
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        background: "rgba(243, 146, 0, 0.08)",
+                        border: "1px dashed rgba(243, 146, 0, 0.35)",
+                        fontSize: "0.76rem",
+                        color: "#57534e",
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <strong style={{ color: "#9a5b00" }}>Test Card:</strong>{" "}
+                      <code>4242 4242 4242 4242</code> · Exp <code>12/28</code> · CVV <code>123</code> · ZIP <code>60649</code>
+                    </div>
+                  ) : null}
 
                   <div
                     style={{
@@ -1081,14 +1083,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 )}
 
                 <div className="summary-calc-row">
-                  <span>Chicago Meal Tax (10.25%)</span>
+                  <span>Chicago Meal Tax ({(taxRate * 100).toFixed(2)}%)</span>
                   <span>${displayTax.toFixed(2)}</span>
                 </div>
 
                 <div className="summary-calc-row">
                   <span>
                     {fulfillmentType === "DELIVERY"
-                      ? "Local Delivery (3 miles)"
+                      ? `Local Delivery (${backendConfig.deliveryRadiusMiles} miles)`
                       : "Store Pickup"}
                   </span>
                   <span>
@@ -1137,6 +1139,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </div>
         </form>
       </div>
+
+      <DeliveryMapModal
+        isOpen={isMapModalOpen}
+        initialLat={gpsCoords?.lat ?? livePricing?.latitude ?? null}
+        initialLng={gpsCoords?.lng ?? livePricing?.longitude ?? null}
+        maxRadiusMiles={backendConfig.deliveryRadiusMiles}
+        autoLocateOnOpen={mapAutoLocate}
+        onClose={() => setIsMapModalOpen(false)}
+        onConfirmLocation={handleConfirmMapPin}
+      />
     </div>
   );
 };

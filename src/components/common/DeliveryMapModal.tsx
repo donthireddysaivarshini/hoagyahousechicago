@@ -1,0 +1,372 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { reverseGeocodeLocation } from "../../services/api";
+
+const STORE_LAT = 41.76563;
+const STORE_LNG = -87.56627;
+
+export interface MapPickedLocation {
+  lat: number;
+  lng: number;
+  street: string;
+  zipCode: string;
+  matchedAddress: string;
+  distanceMiles: number;
+  eligible: boolean;
+}
+
+interface DeliveryMapModalProps {
+  isOpen: boolean;
+  initialLat?: number | null;
+  initialLng?: number | null;
+  maxRadiusMiles: number;
+  autoLocateOnOpen?: boolean;
+  onClose: () => void;
+  onConfirmLocation: (loc: MapPickedLocation) => void;
+}
+
+export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
+  isOpen,
+  initialLat,
+  initialLng,
+  maxRadiusMiles,
+  autoLocateOnOpen = false,
+  onClose,
+  onConfirmLocation,
+}) => {
+  const mapHostRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const customerMarkerRef = useRef<L.Marker | null>(null);
+
+  const [pinCoords, setPinCoords] = useState<{ lat: number; lng: number }>({
+    lat: initialLat ?? 41.763981,
+    lng: initialLng ?? -87.560626,
+  });
+  const [isChecking, setIsChecking] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<MapPickedLocation | null>(null);
+
+  const checkCoordinates = useCallback(async (lat: number, lng: number) => {
+    setIsChecking(true);
+    try {
+      const res = await reverseGeocodeLocation(lat, lng);
+      setProbe({
+        lat,
+        lng,
+        street: res.street || "",
+        zipCode: res.zipCode || "",
+        matchedAddress: res.matchedAddress || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        distanceMiles: res.distanceMiles,
+        eligible: res.deliveryEligible,
+      });
+    } catch {
+      setProbe({
+        lat,
+        lng,
+        street: "",
+        zipCode: "",
+        matchedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        distanceMiles: 0,
+        eligible: true,
+      });
+    } finally {
+      setIsChecking(false);
+    }
+  }, []);
+
+  const movePin = useCallback(
+    (lat: number, lng: number, panTo = false) => {
+      const roundedLat = Number(lat.toFixed(6));
+      const roundedLng = Number(lng.toFixed(6));
+      setPinCoords({ lat: roundedLat, lng: roundedLng });
+      if (customerMarkerRef.current) {
+        customerMarkerRef.current.setLatLng([roundedLat, roundedLng]);
+      }
+      if (panTo && mapRef.current) {
+        mapRef.current.setView([roundedLat, roundedLng], 14, { animate: true });
+      }
+      checkCoordinates(roundedLat, roundedLng);
+    },
+    [checkCoordinates]
+  );
+
+  const triggerGpsLocate = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsError("Location access is not supported by this browser.");
+      return;
+    }
+    setIsLocating(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsLocating(false);
+        movePin(pos.coords.latitude, pos.coords.longitude, true);
+      },
+      () => {
+        setIsLocating(false);
+        setGpsError("Could not read your GPS location. Tap anywhere on the map or drag the orange pin.");
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }, [movePin]);
+
+  useEffect(() => {
+    if (!isOpen || !mapHostRef.current) return;
+
+    const startLat = initialLat ?? 41.763981;
+    const startLng = initialLng ?? -87.560626;
+
+    const map = L.map(mapHostRef.current, {
+      center: [startLat, startLng],
+      zoom: 13,
+      zoomControl: true,
+    });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+    }).addTo(map);
+
+    // 3-mile delivery radius circle centered on Hoagy House Chicago
+    L.circle([STORE_LAT, STORE_LNG], {
+      radius: maxRadiusMiles * 1609.344,
+      color: "#d97706",
+      weight: 2,
+      dashArray: "6 5",
+      fillColor: "#f39200",
+      fillOpacity: 0.1,
+    }).addTo(map);
+
+    // Hoagy House Store Pin
+    const storeIcon = L.divIcon({
+      className: "hh-map-store-pin",
+      html: `<div style="background:#18120e;color:#ffb834;font-weight:800;font-size:11px;padding:4px 8px;border-radius:999px;border:2px solid #f39200;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.35);">Hoagy House</div>`,
+      iconSize: [96, 26],
+      iconAnchor: [48, 13],
+    });
+    L.marker([STORE_LAT, STORE_LNG], { icon: storeIcon }).addTo(map);
+
+    // Draggable Customer Delivery Pin
+    const customerIcon = L.divIcon({
+      className: "hh-map-customer-pin",
+      html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 0;background:#e94e1b;border:3px solid #ffffff;transform:rotate(-45deg);box-shadow:0 4px 12px rgba(0,0,0,0.35);"><div style="width:8px;height:8px;border-radius:50%;background:#ffffff;margin:7px auto 0;"></div></div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 28],
+    });
+
+    const marker = L.marker([startLat, startLng], {
+      icon: customerIcon,
+      draggable: true,
+    }).addTo(map);
+
+    marker.on("dragend", () => {
+      const pos = marker.getLatLng();
+      movePin(pos.lat, pos.lng, false);
+    });
+
+    map.on("click", (evt: L.LeafletMouseEvent) => {
+      movePin(evt.latlng.lat, evt.latlng.lng, false);
+    });
+
+    mapRef.current = map;
+    customerMarkerRef.current = marker;
+
+    // Ensure tiles render accurately inside modal animation
+    const resizeTimer = setTimeout(() => map.invalidateSize(), 120);
+
+    if (autoLocateOnOpen) {
+      triggerGpsLocate();
+    } else {
+      checkCoordinates(startLat, startLng);
+    }
+
+    return () => {
+      clearTimeout(resizeTimer);
+      map.remove();
+      mapRef.current = null;
+      customerMarkerRef.current = null;
+    };
+  }, [isOpen, initialLat, initialLng, maxRadiusMiles, autoLocateOnOpen, movePin, triggerGpsLocate, checkCoordinates]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select Delivery Pin on Map"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 10050,
+        backgroundColor: "rgba(24, 18, 14, 0.65)",
+        backdropFilter: "blur(6px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "14px",
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: "680px",
+          background: "#ffffff",
+          borderRadius: "20px",
+          overflow: "hidden",
+          boxShadow: "0 24px 60px rgba(0,0,0,0.3)",
+          display: "flex",
+          flexDirection: "column",
+          maxHeight: "92vh",
+        }}
+      >
+        {/* Modal Header */}
+        <div
+          style={{
+            padding: "14px 18px",
+            borderBottom: "1px solid rgba(28, 21, 16, 0.08)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "10px",
+          }}
+        >
+          <div>
+            <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 800, color: "#18120e" }}>
+              Select Delivery Pin
+            </h3>
+            <div style={{ fontSize: "0.78rem", color: "#5c5249" }}>
+              Tap map or drag orange pin inside the {maxRadiusMiles}-mile circle
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close map"
+            style={{
+              width: "36px",
+              height: "36px",
+              borderRadius: "50%",
+              border: "1px solid rgba(28, 21, 16, 0.14)",
+              background: "#fbf8f4",
+              color: "#18120e",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Map Controls Row */}
+        <div
+          style={{
+            padding: "10px 18px",
+            background: "#fbf8f4",
+            borderBottom: "1px solid rgba(28, 21, 16, 0.08)",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            alignItems: "center",
+          }}
+        >
+          <button
+            type="button"
+            onClick={triggerGpsLocate}
+            disabled={isLocating}
+            className="orders-action-btn orders-action-btn--primary"
+            style={{ height: "36px", minHeight: "36px", padding: "0 14px", fontSize: "0.76rem" }}
+          >
+            {isLocating ? "Finding GPS..." : "Use My Current GPS"}
+          </button>
+          <button
+            type="button"
+            onClick={() => movePin(41.763981, -87.560626, true)}
+            className="orders-action-btn orders-action-btn--secondary"
+            style={{ height: "36px", minHeight: "36px", padding: "0 12px", fontSize: "0.76rem" }}
+          >
+            Jump to Hoagy House Area
+          </button>
+        </div>
+
+        {/* Leaflet Map Container */}
+        <div
+          ref={mapHostRef}
+          style={{
+            width: "100%",
+            height: "clamp(260px, 42vh, 360px)",
+            background: "#efe8dc",
+          }}
+        />
+
+        {/* Selected Location Readout & Confirm */}
+        <div style={{ padding: "14px 18px", background: "#ffffff" }}>
+          {gpsError && (
+            <div style={{ fontSize: "0.78rem", color: "#b91c1c", marginBottom: "8px", fontWeight: 600 }}>
+              {gpsError}
+            </div>
+          )}
+
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: "10px",
+              marginBottom: "12px",
+              background: probe?.eligible === false ? "rgba(220, 38, 38, 0.08)" : "rgba(21, 128, 61, 0.08)",
+              border: `1px solid ${probe?.eligible === false ? "rgba(220, 38, 38, 0.35)" : "rgba(21, 128, 61, 0.3)"}`,
+              color: probe?.eligible === false ? "#b91c1c" : "#15803d",
+              fontSize: "0.82rem",
+              lineHeight: 1.4,
+            }}
+          >
+            {isChecking ? (
+              <span>Checking driving distance &amp; address...</span>
+            ) : probe ? (
+              <>
+                <div style={{ fontWeight: 700 }}>
+                  {probe.eligible
+                    ? `✓ ${probe.distanceMiles} miles away — Inside delivery zone`
+                    : `✗ ${probe.distanceMiles} miles away — Outside ${maxRadiusMiles}-mile zone`}
+                </div>
+                <div style={{ fontSize: "0.76rem", color: "#4a3e34", marginTop: "2px" }}>
+                  {probe.matchedAddress} ({pinCoords.lat.toFixed(5)}, {pinCoords.lng.toFixed(5)})
+                </div>
+              </>
+            ) : (
+              <span>Tap anywhere on the map to select your delivery location.</span>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={onClose}
+              className="orders-action-btn orders-action-btn--secondary"
+              style={{ height: "42px", minHeight: "42px" }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isChecking || !probe}
+              onClick={() => {
+                if (probe) onConfirmLocation(probe);
+              }}
+              className="orders-action-btn orders-action-btn--primary"
+              style={{ height: "42px", minHeight: "42px" }}
+            >
+              Confirm Pinned Location
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DeliveryMapModal;

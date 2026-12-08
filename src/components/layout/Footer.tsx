@@ -2,9 +2,10 @@ import React from "react";
 
 interface FooterProps {
   onNavigateContact?: () => void;
+  onNavigateOrders?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigateContact }) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigateContact, onNavigateOrders }) => {
   const handleScrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -82,6 +83,29 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateContact }) => {
               </a>
               <br />
               <span className="luxury-footer__sub-note">SOUTH SIDE · DINE IN &amp; CARRY OUT</span>
+              {onNavigateOrders && (
+                <>
+                  <br />
+                  <button
+                    type="button"
+                    onClick={onNavigateOrders}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "#b85200",
+                      font: "inherit",
+                      fontWeight: 700,
+                      fontSize: "0.78rem",
+                      cursor: "pointer",
+                      padding: "6px 0 0",
+                      textDecoration: "underline",
+                      textUnderlineOffset: "3px",
+                    }}
+                  >
+                    TRACK MY ORDER →
+                  </button>
+                </>
+              )}
             </p>
           </div>
 

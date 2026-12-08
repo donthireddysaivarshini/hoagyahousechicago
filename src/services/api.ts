@@ -280,6 +280,29 @@ export async function validateCoupon(code: string, subtotal: number): Promise<{
   });
 }
 
+export async function reverseGeocodeLocation(
+  latitude: number,
+  longitude: number
+): Promise<{
+  valid: boolean;
+  deliveryEligible: boolean;
+  distanceMiles: number;
+  maxAllowedMiles: number;
+  latitude: number | null;
+  longitude: number | null;
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  matchedAddress: string;
+  message: string;
+}> {
+  return apiRequest("/cart/reverse-geocode/", {
+    method: "POST",
+    body: JSON.stringify({ latitude, longitude }),
+  });
+}
+
 export async function createCheckoutOrder(orderData: {
   customer_name: string;
   customer_email: string;
@@ -389,8 +412,11 @@ export async function getOrderDetail(lookup: number | string): Promise<any> {
   return apiRequest(`/orders/${lookup}/`);
 }
 
-export async function getOrderHistory(email?: string): Promise<any[]> {
-  const query = email ? `?email=${encodeURIComponent(email)}` : "";
+export async function getOrderHistory(email?: string, lookup?: string): Promise<any[]> {
+  const params = new URLSearchParams();
+  if (email) params.set("email", email);
+  if (lookup) params.set("lookup", lookup);
+  const query = params.toString() ? `?${params.toString()}` : "";
   return apiRequest(`/orders/history/${query}`);
 }
 

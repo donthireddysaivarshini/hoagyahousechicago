@@ -572,7 +572,7 @@ const AppContent: React.FC = () => {
       {/* Customer Footer, Cart Drawer & Floating Scroll-To-Top (Only shown on storefront client views, HIDDEN on admin & login/auth) */}
       {currentView !== "admin" && currentView !== "auth" && (
         <>
-          <Footer onNavigateContact={navigateToContact} />
+          <Footer onNavigateContact={navigateToContact} onNavigateOrders={navigateToOrders} />
           <CartDrawer
             onNavigateToMenu={navigateToMenu}
             onNavigateToCheckout={navigateToCheckout}

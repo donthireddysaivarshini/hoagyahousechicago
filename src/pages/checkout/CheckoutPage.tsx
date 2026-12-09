@@ -204,23 +204,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
     }
 
-    getPaymentConfig()
-      .then((cfg) => {
-        if (!active) return;
-        setPaymentEnvLabel(cfg.env === "production" ? "Clover Live" : "Clover Sandbox");
-        setBackendConfig({
-          taxRate: typeof cfg.taxRate === "number" ? cfg.taxRate : 0.1025,
-          deliveryFee: typeof cfg.deliveryFee === "number" ? cfg.deliveryFee : 3.99,
-          deliveryRadiusMiles: typeof cfg.deliveryRadiusMiles === "number" ? cfg.deliveryRadiusMiles : 3.0,
+    const loadPaymentConfig = () => {
+      getPaymentConfig()
+        .then((cfg) => {
+          if (!active) return;
+          setPaymentEnvLabel(cfg.env === "production" ? "Clover Live" : "Clover Sandbox");
+          setBackendConfig({
+            taxRate: typeof cfg.taxRate === "number" ? cfg.taxRate : 0.1025,
+            deliveryFee: typeof cfg.deliveryFee === "number" ? cfg.deliveryFee : 3.99,
+            deliveryRadiusMiles: typeof cfg.deliveryRadiusMiles === "number" ? cfg.deliveryRadiusMiles : 3.0,
+          });
+          setConfigError(null);
+        })
+        .catch(() => {
+          if (active) setConfigError("Unable to load Clover payment configuration from backend.");
         });
-        setConfigError(null);
-      })
-      .catch(() => {
-        if (active) setConfigError("Unable to load Clover payment configuration from backend.");
-      });
+    };
+
+    loadPaymentConfig();
+    const onFocus = () => loadPaymentConfig();
+    window.addEventListener("focus", onFocus);
 
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 
@@ -324,6 +331,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           if (!active) return;
           setDeliveryZoneError(null);
           setCheckoutError(null);
+          setBackendConfig((prev) => ({
+            taxRate: typeof res.summary.taxRate === "number" ? res.summary.taxRate : prev.taxRate,
+            deliveryFee:
+              fulfillmentType === "DELIVERY" && typeof res.summary.deliveryFee === "number"
+                ? res.summary.deliveryFee
+                : prev.deliveryFee,
+            deliveryRadiusMiles:
+              typeof res.maxAllowedMiles === "number" ? res.maxAllowedMiles : prev.deliveryRadiusMiles,
+          }));
           setLivePricing({
             subtotal: res.summary.subtotal,
             discount: res.summary.discountAmount,

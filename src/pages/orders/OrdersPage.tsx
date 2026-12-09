@@ -432,8 +432,12 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   {/* Row 5: Compact Totals Summary */}
                   <div className="order-row-summary">
                     <span>Subtotal: ${order.subtotal.toFixed(2)}</span>
-                    <span className="order-summary-dot" aria-hidden="true">•</span>
-                    <span>Tax (10.25%): ${order.tax.toFixed(2)}</span>
+                    {order.tax > 0 && (
+                      <>
+                        <span className="order-summary-dot" aria-hidden="true">•</span>
+                        <span>Tax: ${order.tax.toFixed(2)}</span>
+                      </>
+                    )}
                     {order.deliveryFee > 0 && (
                       <>
                         <span className="order-summary-dot" aria-hidden="true">•</span>

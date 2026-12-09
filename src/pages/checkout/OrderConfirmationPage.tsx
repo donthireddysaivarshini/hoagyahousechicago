@@ -230,10 +230,12 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
                 <span>Items Subtotal</span>
                 <span>${orderData.subtotal.toFixed(2)}</span>
               </div>
-              <div className="summary-calc-row">
-                <span>Chicago Meal Tax (10.25%)</span>
-                <span>${orderData.tax.toFixed(2)}</span>
-              </div>
+              {orderData.tax > 0 && (
+                <div className="summary-calc-row">
+                  <span>Chicago Meal Tax</span>
+                  <span>${orderData.tax.toFixed(2)}</span>
+                </div>
+              )}
               {orderData.deliveryFee > 0 && (
                 <div className="summary-calc-row">
                   <span>Local Delivery Fee</span>

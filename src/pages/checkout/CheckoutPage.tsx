@@ -1234,10 +1234,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
                 )}
 
-                <div className="summary-calc-row">
-                  <span>Chicago Meal Tax ({(taxRate * 100).toFixed(2)}%)</span>
-                  <span>${displayTax.toFixed(2)}</span>
-                </div>
+                {(taxRate > 0 || displayTax > 0) && (
+                  <div className="summary-calc-row">
+                    <span>Chicago Meal Tax ({(taxRate * 100).toFixed(2)}%)</span>
+                    <span>${displayTax.toFixed(2)}</span>
+                  </div>
+                )}
 
                 <div className="summary-calc-row">
                   <span>
@@ -1246,7 +1248,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       : "Store Pickup"}
                   </span>
                   <span>
-                    {fulfillmentType === "DELIVERY" ? `$${deliveryFee.toFixed(2)}` : "FREE"}
+                    {fulfillmentType === "DELIVERY"
+                      ? deliveryFee > 0
+                        ? `$${deliveryFee.toFixed(2)}`
+                        : "FREE"
+                      : "FREE"}
                   </span>
                 </div>
 

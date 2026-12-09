@@ -1,6 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
-import { resolveMediaUrl } from "../../services/api";
+import { getPaymentConfig, resolveMediaUrl } from "../../services/api";
 import "../../styles/cart-drawer.css";
 
 interface CartDrawerProps {
@@ -22,6 +22,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     totalCount,
     subtotal,
   } = useCart();
+
+  const [taxRate, setTaxRate] = useState<number>(0);
+  const [taxRatePercent, setTaxRatePercent] = useState<number>(0);
+
+  // Fetch dynamic tax rate from Django SiteSettings whenever drawer opens or tab focuses
+  useEffect(() => {
+    let active = true;
+    const syncRate = () => {
+      getPaymentConfig()
+        .then((cfg) => {
+          if (!active) return;
+          const rate = typeof cfg.taxRate === "number" ? cfg.taxRate : 0.1025;
+          const pct =
+            typeof cfg.taxRatePercent === "number"
+              ? cfg.taxRatePercent
+              : Number((rate * 100).toFixed(2));
+          setTaxRate(rate);
+          setTaxRatePercent(pct);
+        })
+        .catch(() => {});
+    };
+    syncRate();
+    window.addEventListener("focus", syncRate);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncRate);
+    };
+  }, [isCartOpen]);
 
   // Close on ESC
   useEffect(() => {
@@ -46,7 +74,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     };
   }, [isCartOpen]);
 
-  const tax = subtotal * 0.1025; // Chicago meal tax ~10.25%
+  const tax = subtotal * taxRate;
   const total = subtotal + tax;
 
   const handleBrowseMenu = () => {
@@ -250,10 +278,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <span className="cart-drawer__label">Subtotal</span>
               <span className="cart-drawer__val">${subtotal.toFixed(2)}</span>
             </div>
-            <div className="cart-drawer__row">
-              <span className="cart-drawer__label">Est. Chicago Tax (10.25%)</span>
-              <span className="cart-drawer__val">${tax.toFixed(2)}</span>
-            </div>
+            {(taxRate > 0 || tax > 0) && (
+              <div className="cart-drawer__row">
+                <span className="cart-drawer__label">
+                  Est. Chicago Tax ({taxRatePercent.toFixed(2)}%)
+                </span>
+                <span className="cart-drawer__val">${tax.toFixed(2)}</span>
+              </div>
+            )}
             <div className="cart-drawer__row cart-drawer__row--total">
               <span className="cart-drawer__label">Estimated Total</span>
               <span className="cart-drawer__val cart-drawer__val--gold">
@@ -261,7 +293,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </span>
             </div>
             <p style={{ fontSize: "0.75rem", color: "#a8a29e", margin: "6px 0 16px", lineHeight: "1.4" }}>
-              * Final total including delivery fee and verified tax is calculated at checkout.
+              * Final total including delivery fee{taxRate > 0 ? " and verified tax" : ""} is calculated at checkout.
             </p>
 
             {/* Action Buttons: Proceed to Checkout & Continue Shopping */}

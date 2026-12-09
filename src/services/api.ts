@@ -131,8 +131,10 @@ export interface PaymentConfig {
   paymentFlow?: string;
   hostedCheckoutSupported?: boolean;
   taxRate: number;
+  taxRatePercent?: number;
   deliveryRadiusMiles: number;
   deliveryFee: number;
+  minDeliverySubtotal?: number;
 }
 
 export class APIError extends Error {

@@ -6,6 +6,17 @@ import { reverseGeocodeLocation } from "../../services/api";
 const STORE_LAT = 41.76563;
 const STORE_LNG = -87.56627;
 
+const haversineMilesFallback = (lat: number, lng: number): number => {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 3958.8;
+  const dLat = toRad(STORE_LAT - lat);
+  const dLng = toRad(STORE_LNG - lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat)) * Math.cos(toRad(STORE_LAT)) * Math.sin(dLng / 2) ** 2;
+  return Number((2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
+};
+
 export interface MapPickedLocation {
   lat: number;
   lng: number;
@@ -68,14 +79,16 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
       });
     } catch {
       const fallbackStreet = `Pinned (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+      const estMiles = haversineMilesFallback(lat, lng);
+      const maxMi = initParamsRef.current.maxRadiusMiles || 3.0;
       setProbe({
         lat,
         lng,
         street: fallbackStreet,
         zipCode: "",
         matchedAddress: fallbackStreet,
-        distanceMiles: 0,
-        eligible: true,
+        distanceMiles: estMiles,
+        eligible: estMiles <= maxMi,
       });
     } finally {
       setIsChecking(false);

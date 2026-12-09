@@ -142,9 +142,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     setIsMapModalOpen(false);
     setSelectedAddressId("new");
     setGpsCoords({ lat: loc.lat, lng: loc.lng });
-    if (loc.street) setDeliveryAddress(loc.street);
-    if (loc.zipCode) setDeliveryZip(loc.zipCode);
-    setDeliveryZoneError(null);
+    const nextStreet =
+      loc.street?.trim() ||
+      loc.matchedAddress?.trim() ||
+      `Pinned (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)})`;
+    setDeliveryAddress(nextStreet);
+    if (loc.zipCode?.trim()) {
+      setDeliveryZip(loc.zipCode.trim());
+    }
+    setDeliveryZoneError(
+      loc.eligible
+        ? null
+        : `Selected map pin is ${loc.distanceMiles} miles away (outside ${backendConfig.deliveryRadiusMiles}-mile delivery zone).`
+    );
     setCheckoutError(null);
   };
 

@@ -38,6 +38,10 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
   const mapHostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const customerMarkerRef = useRef<L.Marker | null>(null);
+  const circleRef = useRef<L.Circle | null>(null);
+
+  const initParamsRef = useRef({ initialLat, initialLng, maxRadiusMiles, autoLocateOnOpen });
+  initParamsRef.current = { initialLat, initialLng, maxRadiusMiles, autoLocateOnOpen };
 
   const [pinCoords, setPinCoords] = useState<{ lat: number; lng: number }>({
     lat: initialLat ?? 41.763981,
@@ -52,22 +56,24 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
     setIsChecking(true);
     try {
       const res = await reverseGeocodeLocation(lat, lng);
+      const fallbackStreet = `Pinned (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
       setProbe({
         lat,
         lng,
-        street: res.street || "",
+        street: res.street || fallbackStreet,
         zipCode: res.zipCode || "",
-        matchedAddress: res.matchedAddress || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        matchedAddress: res.matchedAddress || fallbackStreet,
         distanceMiles: res.distanceMiles,
         eligible: res.deliveryEligible,
       });
     } catch {
+      const fallbackStreet = `Pinned (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
       setProbe({
         lat,
         lng,
-        street: "",
+        street: fallbackStreet,
         zipCode: "",
-        matchedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        matchedAddress: fallbackStreet,
         distanceMiles: 0,
         eligible: true,
       });
@@ -85,7 +91,7 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
         customerMarkerRef.current.setLatLng([roundedLat, roundedLng]);
       }
       if (panTo && mapRef.current) {
-        mapRef.current.setView([roundedLat, roundedLng], 14, { animate: true });
+        mapRef.current.setView([roundedLat, roundedLng], 15, { animate: true });
       }
       checkCoordinates(roundedLat, roundedLng);
     },
@@ -94,33 +100,60 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
 
   const triggerGpsLocate = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsError("Location access is not supported by this browser.");
+      setGpsError("GPS is not supported in this browser. Tap anywhere on the map or drag the pin.");
       return;
     }
     setIsLocating(true);
     setGpsError(null);
+
+    const onSuccess = (pos: GeolocationPosition) => {
+      setIsLocating(false);
+      setGpsError(null);
+      movePin(pos.coords.latitude, pos.coords.longitude, true);
+    };
+
+    const onFinalError = (err: GeolocationPositionError) => {
+      setIsLocating(false);
+      if (err?.code === 1) {
+        setGpsError("Location permission was denied. Enable Location in browser site settings, or tap/drag the pin directly on the map.");
+      } else {
+        setGpsError("Your device could not lock a GPS signal right now. Tap anywhere on the map or drag the orange pin to choose your spot.");
+      }
+    };
+
+    // Try standard fast OS/Wi-Fi location fallback cleanly if high-accuracy GPS fails on desktop
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsLocating(false);
-        movePin(pos.coords.latitude, pos.coords.longitude, true);
+      onSuccess,
+      (err) => {
+        if (err.code === 1) {
+          onFinalError(err);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          onFinalError,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
       },
-      () => {
-        setIsLocating(false);
-        setGpsError("Could not read your GPS location. Tap anywhere on the map or drag the orange pin.");
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
     );
   }, [movePin]);
 
+  // Initialize Leaflet map ONLY once when modal opens (never reset on parent re-renders)
   useEffect(() => {
     if (!isOpen || !mapHostRef.current) return;
 
-    const startLat = initialLat ?? 41.763981;
-    const startLng = initialLng ?? -87.560626;
+    const { initialLat: iLat, initialLng: iLng, maxRadiusMiles: radiusMi, autoLocateOnOpen: autoLoc } =
+      initParamsRef.current;
+
+    const startLat = iLat ?? 41.763981;
+    const startLng = iLng ?? -87.560626;
+    setGpsError(null);
+    setPinCoords({ lat: startLat, lng: startLng });
 
     const map = L.map(mapHostRef.current, {
       center: [startLat, startLng],
-      zoom: 13,
+      zoom: 14,
       zoomControl: true,
     });
 
@@ -129,20 +162,20 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
       maxZoom: 19,
     }).addTo(map);
 
-    // 3-mile delivery radius circle centered on Hoagy House Chicago
-    L.circle([STORE_LAT, STORE_LNG], {
-      radius: maxRadiusMiles * 1609.344,
+    const circle = L.circle([STORE_LAT, STORE_LNG], {
+      radius: radiusMi * 1609.344,
       color: "#d97706",
       weight: 2,
       dashArray: "6 5",
       fillColor: "#f39200",
       fillOpacity: 0.1,
     }).addTo(map);
+    circleRef.current = circle;
 
     // Hoagy House Store Pin
     const storeIcon = L.divIcon({
       className: "hh-map-store-pin",
-      html: `<div style="background:#18120e;color:#ffb834;font-weight:800;font-size:11px;padding:4px 8px;border-radius:999px;border:2px solid #f39200;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.35);">Hoagy House</div>`,
+      html: `<div style="background:#18120e;color:#ffb834;font-weight:800;font-size:11px;padding:4px 9px;border-radius:999px;border:2px solid #f39200;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.35);">Hoagy House</div>`,
       iconSize: [96, 26],
       iconAnchor: [48, 13],
     });
@@ -151,15 +184,21 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
     // Draggable Customer Delivery Pin
     const customerIcon = L.divIcon({
       className: "hh-map-customer-pin",
-      html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 0;background:#e94e1b;border:3px solid #ffffff;transform:rotate(-45deg);box-shadow:0 4px 12px rgba(0,0,0,0.35);"><div style="width:8px;height:8px;border-radius:50%;background:#ffffff;margin:7px auto 0;"></div></div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 28],
+      html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:#e94e1b;border:3px solid #ffffff;transform:rotate(-45deg);box-shadow:0 4px 12px rgba(0,0,0,0.4);cursor:grab;"><div style="width:9px;height:9px;border-radius:50%;background:#ffffff;margin:7px auto 0;"></div></div>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 30],
     });
 
     const marker = L.marker([startLat, startLng], {
       icon: customerIcon,
       draggable: true,
+      autoPan: true,
     }).addTo(map);
+
+    marker.on("drag", () => {
+      const pos = marker.getLatLng();
+      setPinCoords({ lat: Number(pos.lat.toFixed(6)), lng: Number(pos.lng.toFixed(6)) });
+    });
 
     marker.on("dragend", () => {
       const pos = marker.getLatLng();
@@ -173,10 +212,11 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
     mapRef.current = map;
     customerMarkerRef.current = marker;
 
-    // Ensure tiles render accurately inside modal animation
-    const resizeTimer = setTimeout(() => map.invalidateSize(), 120);
+    const resizeTimer = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
 
-    if (autoLocateOnOpen) {
+    if (autoLoc) {
       triggerGpsLocate();
     } else {
       checkCoordinates(startLat, startLng);
@@ -187,8 +227,16 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
       map.remove();
       mapRef.current = null;
       customerMarkerRef.current = null;
+      circleRef.current = null;
     };
-  }, [isOpen, initialLat, initialLng, maxRadiusMiles, autoLocateOnOpen, movePin, triggerGpsLocate, checkCoordinates]);
+  }, [isOpen, movePin, triggerGpsLocate, checkCoordinates]);
+
+  // Keep radius circle updated without recreating the map
+  useEffect(() => {
+    if (circleRef.current) {
+      circleRef.current.setRadius(maxRadiusMiles * 1609.344);
+    }
+  }, [maxRadiusMiles]);
 
   if (!isOpen) return null;
 
@@ -297,10 +345,12 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
         {/* Leaflet Map Container */}
         <div
           ref={mapHostRef}
+          className="hh-leaflet-map-host"
           style={{
             width: "100%",
             height: "clamp(260px, 42vh, 360px)",
             background: "#efe8dc",
+            position: "relative",
           }}
         />
 
@@ -334,7 +384,9 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
                     : `✗ ${probe.distanceMiles} miles away — Outside ${maxRadiusMiles}-mile zone`}
                 </div>
                 <div style={{ fontSize: "0.76rem", color: "#4a3e34", marginTop: "2px" }}>
-                  {probe.matchedAddress} ({pinCoords.lat.toFixed(5)}, {pinCoords.lng.toFixed(5)})
+                  {probe.street ? `${probe.street} · ` : ""}
+                  {probe.zipCode ? `ZIP ${probe.zipCode} · ` : ""}
+                  ({pinCoords.lat.toFixed(5)}, {pinCoords.lng.toFixed(5)})
                 </div>
               </>
             ) : (
@@ -353,9 +405,18 @@ export const DeliveryMapModal: React.FC<DeliveryMapModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={isChecking || !probe}
+              disabled={isChecking}
               onClick={() => {
-                if (probe) onConfirmLocation(probe);
+                const chosen: MapPickedLocation = probe || {
+                  lat: pinCoords.lat,
+                  lng: pinCoords.lng,
+                  street: `Pinned (${pinCoords.lat.toFixed(5)}, ${pinCoords.lng.toFixed(5)})`,
+                  zipCode: "",
+                  matchedAddress: `${pinCoords.lat.toFixed(5)}, ${pinCoords.lng.toFixed(5)}`,
+                  distanceMiles: 0,
+                  eligible: true,
+                };
+                onConfirmLocation(chosen);
               }}
               className="orders-action-btn orders-action-btn--primary"
               style={{ height: "42px", minHeight: "42px" }}

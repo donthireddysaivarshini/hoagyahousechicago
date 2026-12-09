@@ -2064,3 +2064,24 @@ body.has-live-floating-dock .cart-toast {
     justify-content: center;
   }
 }
+
+/* Ensure Leaflet map tiles, zoom controls, and custom pins work cleanly inside our CSS resets */
+.hh-leaflet-map-host,
+.hh-leaflet-map-host .leaflet-container {
+  touch-action: none;
+  user-select: none;
+  font-family: var(--font-sans, "Outfit", sans-serif);
+}
+
+.hh-leaflet-map-host .leaflet-tile,
+.hh-leaflet-map-host .leaflet-marker-icon,
+.hh-leaflet-map-host img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.hh-map-store-pin,
+.hh-map-customer-pin {
+  background: transparent !important;
+  border: none !important;
+}

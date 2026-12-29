@@ -173,8 +173,13 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
   const [isDone, setIsDone] = useState(false);
   const [mouseTilt, setMouseTilt] = useState({ x: 0, y: 0 });
   const embersCanvasRef = useRef<HTMLCanvasElement>(null);
+  const onCompleteRef = useRef(onComplete);
 
-  // 1. Precise 2.0s Eased Progress Counter & Logo Burst Choreography
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  // 1. Precise 2.0s Eased Progress Counter & Logo Burst Choreography (runs once cleanly)
   useEffect(() => {
     document.body.classList.add("is-loading");
 
@@ -224,7 +229,7 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
         setIsLoading(false);
         setIsSweeping(false);
         setIsDone(true);
-        if (onComplete) onComplete();
+        if (onCompleteRef.current) onCompleteRef.current();
       }, 700);
     }, 3000);
 
@@ -234,7 +239,7 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
       clearTimeout(safetyWatchdog);
       document.body.classList.remove("is-loading");
     };
-  }, [onComplete]);
+  }, []);
 
   const handleCover = React.useCallback(() => {
     setIsLoading(false);
@@ -251,8 +256,8 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("loader-complete"));
     }
-    if (onComplete) onComplete();
-  }, [onComplete]);
+    if (onCompleteRef.current) onCompleteRef.current();
+  }, []);
 
   // 2. Interactive 3D Holographic Perspective Tilt
   useEffect(() => {

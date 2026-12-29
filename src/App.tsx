@@ -113,6 +113,10 @@ const AppContent: React.FC = () => {
   const [redirectAfterLogin, setRedirectAfterLogin] = useState<ViewType | null>(null);
   const [isAdminAuthed, setIsAdminAuthed] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<ViewType>(initialRoute.view);
+  const [shouldPlayIntro] = useState<boolean>(() => initialRoute.view === "home");
+  const handleIntroComplete = useCallback(() => {
+    ScrollTrigger.refresh();
+  }, []);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>("");
@@ -427,13 +431,9 @@ const AppContent: React.FC = () => {
 
   return (
     <>
-      {/* Brand Intro Loading Screen (Only on initial load of public storefront) */}
-      {currentView !== "admin" && currentView !== "auth" && (
-        <IntroLoader
-          onComplete={() => {
-            ScrollTrigger.refresh();
-          }}
-        />
+      {/* Brand Intro Loading Screen (Only on initial load of homepage; never blocks /confirmation redirect) */}
+      {shouldPlayIntro && currentView !== "admin" && currentView !== "auth" && (
+        <IntroLoader onComplete={handleIntroComplete} />
       )}
 
       {/* Smooth Shutter Sweep Transition (Only client-side pages; strictly skips admin) */}

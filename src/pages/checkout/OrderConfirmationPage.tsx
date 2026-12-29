@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
+import { useLoyalty } from "../../context/LoyaltyContext";
 import { getOrderDetail, saveGuestOrderNumber, verifyHostedCheckout } from "../../services/api";
 import { PlacedOrderData } from "./CheckoutPage";
 import "../../styles/customer-pages.css";
@@ -18,6 +19,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
 }) => {
   const { clearCart } = useCart();
   const { isAuthenticated } = useAuth();
+  const { refreshLoyalty } = useLoyalty();
   const [resolvedOrder, setResolvedOrder] = useState<PlacedOrderData | null>(order);
   const [isVerifyingRedirect, setIsVerifyingRedirect] = useState(false);
 
@@ -89,6 +91,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
           if (res.paid) {
             clearCart();
             localStorage.removeItem("hoagy_pending_clover_order");
+            refreshLoyalty().catch(() => {});
             if (!isAuthenticated && (apiOrder.orderId || apiOrder.order_number || targetOrderNumber)) {
               saveGuestOrderNumber(apiOrder.orderId || apiOrder.order_number || targetOrderNumber);
             }
@@ -98,6 +101,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
           if (res.paid) {
             clearCart();
             localStorage.removeItem("hoagy_pending_clover_order");
+            refreshLoyalty().catch(() => {});
             if (!isAuthenticated && savedPending.orderNumber) {
               saveGuestOrderNumber(savedPending.orderNumber);
             }

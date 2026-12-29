@@ -599,7 +599,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             orderData: pendingOrderData,
           })
         );
-        localStorage.setItem("hoagy_user_email", customerEmail);
+        if (isAuthenticated) {
+          localStorage.setItem("hoagy_user_email", customerEmail);
+        } else {
+          saveGuestOrderNumber(created.orderNumber);
+        }
       }
 
       setIsSubmitting(false);

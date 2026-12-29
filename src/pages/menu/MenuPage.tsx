@@ -12,6 +12,7 @@ interface MainMenuPageProps {
   onNavigateDeals?: () => void;
   initialCategory?: string;
   initialSubCategory?: string;
+  initialProductTarget?: { productId?: number; productSlug?: string; nonce: number } | null;
 }
 
 export interface ExtendedMenuItem extends MenuItemData {
@@ -24,6 +25,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   onNavigateDeals,
   initialCategory = "all",
   initialSubCategory = "",
+  initialProductTarget = null,
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory);
   const [activeSubCategory, setActiveSubCategory] = useState<string>(initialSubCategory);
@@ -171,6 +173,21 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
     }
     setActiveSubCategory(initialSubCategory || "");
   }, [initialCategory, initialSubCategory]);
+
+  const openedNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!initialProductTarget || openedNonceRef.current === initialProductTarget.nonce) return;
+    const match = allItems.find(
+      (it) =>
+        (initialProductTarget.productId && it.productId === initialProductTarget.productId) ||
+        (initialProductTarget.productSlug &&
+          (it.slug === initialProductTarget.productSlug || it.id === initialProductTarget.productSlug))
+    );
+    if (match) {
+      openedNonceRef.current = initialProductTarget.nonce;
+      handleOpenDetail(match);
+    }
+  }, [initialProductTarget, allItems]);
 
   // Reset to page 1 whenever category or search query changes
   useEffect(() => {

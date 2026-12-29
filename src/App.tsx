@@ -120,6 +120,11 @@ const AppContent: React.FC = () => {
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>("");
+  const [selectedProductTarget, setSelectedProductTarget] = useState<{
+    productId?: number;
+    productSlug?: string;
+    nonce: number;
+  } | null>(null);
   const [currentPlacedOrder, setCurrentPlacedOrder] = useState<PlacedOrderData | null>(null);
   const [isNavSweeping, setIsNavSweeping] = useState(false);
   const pendingNavRef = useRef<(() => void) | null>(null);
@@ -308,7 +313,14 @@ const AppContent: React.FC = () => {
   }, [executeClientTransition]);
 
   const navigateToMenu = useCallback(
-    (category?: string, subCategoryFilter?: string) => {
+    (
+      category?: string,
+      subCategoryFilter?: string,
+      productTarget?: { productId?: number; productSlug?: string }
+    ) => {
+      setSelectedProductTarget(
+        productTarget ? { ...productTarget, nonce: Date.now() } : null
+      );
       if (window.location.pathname !== "/" && window.location.pathname !== "/menu") {
         window.history.pushState(null, "", "/menu");
       } else if (window.location.hash !== "#menu") {
@@ -479,6 +491,7 @@ const AppContent: React.FC = () => {
             onNavigateDeals={navigateToDeals}
             initialCategory={selectedCategory}
             initialSubCategory={selectedSubCategory}
+            initialProductTarget={selectedProductTarget}
           />
         </div>
 
@@ -488,7 +501,9 @@ const AppContent: React.FC = () => {
           style={{ display: currentView === "deals" ? "block" : "none" }}
         >
           <DealsPage
-            onNavigateMenu={(categorySlug) => navigateToMenu(categorySlug || "all")}
+            onNavigateMenu={(categorySlug, productTarget) =>
+              navigateToMenu(categorySlug || "all", "", productTarget)
+            }
             onNavigateHome={navigateToHome}
           />
         </div>

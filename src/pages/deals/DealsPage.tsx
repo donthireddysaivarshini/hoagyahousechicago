@@ -10,7 +10,10 @@ import "../../styles/customer-pages.css";
 import "../../styles/deals-page.css";
 
 interface DealsPageProps {
-  onNavigateMenu: (categorySlug?: string) => void;
+  onNavigateMenu: (
+    categorySlug?: string,
+    productTarget?: { productId?: number; productSlug?: string }
+  ) => void;
   onNavigateHome: () => void;
 }
 
@@ -61,7 +64,14 @@ export const DealsPage: React.FC<DealsPageProps> = ({
       setActivePromoCode(deal.promoCode);
       showToast(`Promo code ${deal.promoCode} selected — it will auto-apply at checkout!`);
     }
-    onNavigateMenu(deal.targetCategorySlug || "all");
+    const target =
+      deal.linkedProductId || deal.linkedProductSlug
+        ? {
+            productId: deal.linkedProductId || undefined,
+            productSlug: deal.linkedProductSlug || undefined,
+          }
+        : undefined;
+    onNavigateMenu(deal.targetCategorySlug || "all", target);
   };
 
   return (
@@ -225,15 +235,30 @@ export const DealsPage: React.FC<DealsPageProps> = ({
 
                     {deal.termsText && <p className="deal-card__terms">{deal.termsText}</p>}
 
+                    {(deal.linkedProductName || deal.targetCategoryName) && (
+                      <p
+                        className="deal-card__terms"
+                        style={{ color: "#9a4b00", fontWeight: 700, marginTop: "-2px" }}
+                      >
+                        {deal.linkedProductName
+                          ? `Featured Dish: ${deal.linkedProductName}`
+                          : `Applies to: ${deal.targetCategoryName}`}
+                      </p>
+                    )}
+
                     <button
                       type="button"
                       className="deal-card__cta"
                       onClick={() => handleDealAction(deal)}
                     >
                       {deal.promoCode
-                        ? `Apply ${deal.promoCode} & Order →`
+                        ? `Apply ${deal.promoCode} & Order ${
+                            deal.linkedProductName || deal.targetCategoryName || "Now"
+                          } →`
+                        : deal.linkedProductName
+                        ? `Order ${deal.linkedProductName} →`
                         : deal.targetCategoryName
-                        ? `Order ${deal.targetCategoryName} →`
+                        ? `Browse ${deal.targetCategoryName} →`
                         : "Order Deal Now →"}
                     </button>
                   </div>

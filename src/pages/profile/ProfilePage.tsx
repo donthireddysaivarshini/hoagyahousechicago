@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth, type SavedAddressItem } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
+import { useLoyalty } from "../../context/LoyaltyContext";
 import {
   createSavedAddress,
   deleteSavedAddress,
   getOrderHistory,
   listSavedAddresses,
+  LoyaltyRewardData,
   resolveMediaUrl,
   setDefaultSavedAddress,
   updateProfileAPI,
 } from "../../services/api";
 import { DeliveryMapModal, MapPickedLocation } from "../../components/common/DeliveryMapModal";
+import RewardRedeemModal from "../../components/loyalty/RewardRedeemModal";
 import "../../styles/customer-pages.css";
+import "../../styles/loyalty.css";
 
 interface ProfilePageProps {
   onNavigateMenu: () => void;
@@ -19,14 +23,16 @@ interface ProfilePageProps {
   onLogout: () => void;
 }
 
-type AccountTab = "details" | "orders" | "addresses";
+type AccountTab = "details" | "loyalty" | "orders" | "addresses";
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   onNavigateMenu,
   onLogout,
 }) => {
   const { user, refreshUser, logout } = useAuth();
-  const { addToCart, showToast: showCartToast, setIsCartOpen } = useCart();
+  const { addToCart, showToast: showCartToast, setIsCartOpen, addRewardRedemption } = useCart();
+  const { accountData, rewards, settings: loyaltySettings, refreshLoyalty } = useLoyalty();
+  const [customizeReward, setCustomizeReward] = useState<LoyaltyRewardData | null>(null);
 
   const [activeTab, setActiveTab] = useState<AccountTab>("details");
   const [name, setName] = useState("");
@@ -312,6 +318,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <button
                 type="button"
                 className={`profile-action-btn ${
+                  activeTab === "loyalty" ? "profile-action-btn--primary" : "profile-action-btn--secondary"
+                }`}
+                onClick={() => {
+                  setActiveTab("loyalty");
+                  refreshLoyalty().catch(() => {});
+                }}
+              >
+                ★ Loyalty Rewards ({accountData?.account.currentBalance ?? user?.loyalty?.currentBalance ?? 0} pts)
+              </button>
+
+              <button
+                type="button"
+                className={`profile-action-btn ${
                   activeTab === "orders" ? "profile-action-btn--primary" : "profile-action-btn--secondary"
                 }`}
                 onClick={() => setActiveTab("orders")}
@@ -424,6 +443,193 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </>
             )}
 
+            {activeTab === "loyalty" && (
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
+                  <h2 className="checkout-card__title" style={{ margin: 0 }}>
+                    <span>{loyaltySettings?.programName || "Hoagy House Rewards"}</span>
+                  </h2>
+                  <button
+                    type="button"
+                    className="orders-action-btn orders-action-btn--secondary"
+                    style={{ height: "34px", minHeight: "34px", padding: "0 14px", fontSize: "0.75rem" }}
+                    onClick={() => refreshLoyalty()}
+                  >
+                    Refresh Points
+                  </button>
+                </div>
+
+                {/* Balance Summary Cards */}
+                <div className="loyalty-stats-grid">
+                  <div className="loyalty-stat-box loyalty-stat-box--highlight">
+                    <div className="loyalty-stat-label">Available Points</div>
+                    <div className="loyalty-stat-value">
+                      {(accountData?.account.currentBalance ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="loyalty-stat-box">
+                    <div className="loyalty-stat-label">Total Points Earned</div>
+                    <div className="loyalty-stat-value" style={{ color: "#15803d" }}>
+                      {(accountData?.account.lifetimeEarned ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="loyalty-stat-box">
+                    <div className="loyalty-stat-label">Total Points Redeemed</div>
+                    <div className="loyalty-stat-value" style={{ color: "#b85200" }}>
+                      {(accountData?.account.lifetimeRedeemed ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progress Towards Next Reward */}
+                {accountData && (
+                  <div className="loyalty-progress-card" style={{ marginBottom: "20px" }}>
+                    <div className="loyalty-progress-top">
+                      <span>
+                        Current points: {accountData.progress.currentPoints.toLocaleString()} /{" "}
+                        {accountData.progress.pointsRequired.toLocaleString()}
+                      </span>
+                      <span>{accountData.progress.progressPercent}%</span>
+                    </div>
+                    <div className="loyalty-progress-bar">
+                      <div
+                        className="loyalty-progress-fill"
+                        style={{ width: `${accountData.progress.progressPercent}%` }}
+                      />
+                    </div>
+                    <p className="loyalty-progress-msg">
+                      {accountData.progress.isUnlocked
+                        ? `Congratulations! You've unlocked a ${accountData.progress.targetRewardName}!`
+                        : `${accountData.progress.pointsRemaining.toLocaleString()} more points until your ${accountData.progress.targetRewardName}!`}
+                    </p>
+                  </div>
+                )}
+
+                {/* Unlocked Notification */}
+                {accountData && accountData.unlockedRewards.length > 0 && (
+                  <div className="loyalty-unlocked-banner" style={{ marginBottom: "20px" }}>
+                    <strong>
+                      Congratulations! You&apos;ve unlocked {accountData.unlockedRewards[0].name}!
+                    </strong>
+                    <span style={{ display: "block", fontSize: "0.82rem", marginTop: "3px" }}>
+                      Click &ldquo;Redeem Reward&rdquo; below to add it to your cart for $0.00.
+                    </span>
+                  </div>
+                )}
+
+                {/* Available Rewards Catalog */}
+                <h3 className="profile-form-section-title" style={{ marginTop: "10px" }}>
+                  Available Rewards ({rewards.length})
+                </h3>
+                {rewards.length === 0 ? (
+                  <p style={{ color: "#5c5249", fontSize: "0.88rem" }}>No active rewards configured yet.</p>
+                ) : (
+                  <div className="loyalty-rewards-grid">
+                    {rewards.map((rw) => {
+                      const bal = accountData?.account.currentBalance ?? 0;
+                      const unlocked = bal >= rw.pointsRequired && rw.isAvailable;
+                      return (
+                        <div key={rw.id} className="loyalty-reward-tile">
+                          <img
+                            src={resolveMediaUrl(rw.imageUrl) || "/images/italian-beef-sandwich.webp"}
+                            alt={rw.name}
+                            className="loyalty-reward-tile__img"
+                            onError={(e) => {
+                              e.currentTarget.src = "/images/italian-beef-sandwich.webp";
+                            }}
+                          />
+                          <div className="loyalty-reward-tile__body">
+                            <div style={{ fontWeight: 800, fontSize: "0.96rem", color: "#18120e" }}>
+                              {rw.name}
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "#5c5249" }}>
+                              {rw.productName}{rw.variantName ? ` (${rw.variantName})` : ""} · Normally {rw.normalPrice}
+                            </div>
+                            {rw.rewardDescription && (
+                              <p style={{ margin: "2px 0", fontSize: "0.78rem", color: "#4a3e34", flex: 1 }}>
+                                {rw.rewardDescription}
+                              </p>
+                            )}
+                            <div style={{ fontWeight: 800, fontSize: "0.82rem", color: "#b85200", marginTop: "4px" }}>
+                              {rw.pointsRequired.toLocaleString()} pts required
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!unlocked}
+                              className={`orders-action-btn ${
+                                unlocked ? "orders-action-btn--primary" : "orders-action-btn--secondary"
+                              }`}
+                              style={{ width: "100%", marginTop: "6px", opacity: unlocked ? 1 : 0.6 }}
+                              onClick={() => {
+                                if (!unlocked) return;
+                                if (rw.modifierGroups && rw.modifierGroups.length > 0) {
+                                  setCustomizeReward(rw);
+                                } else {
+                                  const ok = addRewardRedemption(
+                                    {
+                                      rewardId: rw.id,
+                                      name: rw.name,
+                                      productName: rw.productName,
+                                      variantName: rw.variantName,
+                                      imageUrl: rw.imageUrl,
+                                      pointsRequired: rw.pointsRequired,
+                                      modifierIds: [],
+                                      selectedOptions: [],
+                                      paidExtraPrice: 0,
+                                    },
+                                    loyaltySettings?.maxRewardsPerOrder ?? 1
+                                  );
+                                  if (ok) setIsCartOpen(true);
+                                }
+                              }}
+                            >
+                              {unlocked
+                                ? "Redeem Reward"
+                                : `Need ${(rw.pointsRequired - bal).toLocaleString()} more pts`}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Transaction History Ledger */}
+                <h3 className="profile-form-section-title">Points Transaction History</h3>
+                {!accountData || accountData.transactions.length === 0 ? (
+                  <p style={{ color: "#5c5249", fontSize: "0.86rem" }}>
+                    No loyalty transactions yet. Every $1 spent earns {loyaltySettings?.pointsPerDollar ?? 10} points!
+                  </p>
+                ) : (
+                  <div className="loyalty-tx-list">
+                    {accountData.transactions.map((tx) => (
+                      <div key={tx.id} className="loyalty-tx-row">
+                        <div style={{ flex: "1 1 240px" }}>
+                          <div style={{ fontWeight: 700, color: "#18120e" }}>{tx.transactionLabel}</div>
+                          <div style={{ fontSize: "0.78rem", color: "#5c5249" }}>{tx.description}</div>
+                          {tx.reason && (
+                            <div style={{ fontSize: "0.74rem", color: "#78716c" }}>Note: {tx.reason}</div>
+                          )}
+                          <div style={{ fontSize: "0.72rem", color: "#8c8074", marginTop: "2px" }}>
+                            {tx.createdAt}{tx.orderNumber ? ` · Order #${tx.orderNumber}` : ""}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: "right" }}>
+                          <div className={tx.pointsDelta >= 0 ? "loyalty-tx-delta--pos" : "loyalty-tx-delta--neg"}>
+                            {tx.pointsDelta >= 0 ? "+" : ""}
+                            {tx.pointsDelta.toLocaleString()} pts
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "#5c5249" }}>
+                            Balance: {tx.balanceAfter.toLocaleString()} pts
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeTab === "orders" && (
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
@@ -500,11 +706,27 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             {(o.items || []).map((it: any, idx: number) => (
                               <div key={idx} className="order-item-line">
                                 <div className="order-item-left">
-                                  <span className="order-item-qty">{it.quantity || 1}×</span>
-                                  <span className="order-item-title">{it.name || it.item_name}</span>
-                                  {it.selectedOptions && it.selectedOptions.length > 0 && (
-                                    <span className="order-item-opts">({it.selectedOptions.join(" · ")})</span>
-                                  )}
+                                  <img
+                                    src={
+                                      resolveMediaUrl(it.img) ||
+                                      "/images/categories/signature-cheeseburger.webp"
+                                    }
+                                    alt={it.name || it.item_name}
+                                    className="order-item-thumb"
+                                    loading="lazy"
+                                    onError={(e) => {
+                                      e.currentTarget.src = "/images/categories/signature-cheeseburger.webp";
+                                    }}
+                                  />
+                                  <div className="order-item-meta">
+                                    <div className="order-item-headline">
+                                      <span className="order-item-qty">{it.quantity || 1}×</span>
+                                      <span className="order-item-title">{it.name || it.item_name}</span>
+                                    </div>
+                                    {it.selectedOptions && it.selectedOptions.length > 0 && (
+                                      <span className="order-item-opts">({it.selectedOptions.join(" · ")})</span>
+                                    )}
+                                  </div>
                                 </div>
                                 <span className="order-item-cost">
                                   ${Number(it.numericPrice || 0).toFixed(2)}
@@ -706,6 +928,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         maxRadiusMiles={3.0}
         onClose={() => setIsMapOpen(false)}
         onConfirmLocation={handleMapPicked}
+      />
+
+      <RewardRedeemModal
+        reward={customizeReward}
+        isOpen={Boolean(customizeReward)}
+        onClose={() => setCustomizeReward(null)}
+        onConfirm={(payload) => {
+          const ok = addRewardRedemption(payload, loyaltySettings?.maxRewardsPerOrder ?? 1);
+          if (ok) setIsCartOpen(true);
+        }}
+        freeIncludesPaidModifiers={Boolean(loyaltySettings?.freeRewardIncludesPaidModifiers)}
       />
     </div>
   );

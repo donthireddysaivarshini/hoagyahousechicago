@@ -193,7 +193,7 @@
   max-width: 1200px;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: clamp(84px, 11vh, 120px) clamp(16px, 4vw, 36px) clamp(44px, 6vh, 70px);
+  padding: clamp(114px, 13vh, 138px) clamp(16px, 4vw, 36px) clamp(44px, 6vh, 70px);
   display: grid;
   grid-template-columns: 1fr 1.05fr;
   gap: clamp(28px, 4.5vw, 56px);

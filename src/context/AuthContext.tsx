@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   authenticateWithGoogle,
+  clearGuestOrderNumbers,
   getCurrentUser,
   loginWithEmailAPI,
   logoutUser,
@@ -30,6 +31,11 @@ export interface AuthUser {
   is_staff?: boolean;
   saved_addresses?: SavedAddressItem[];
   order_count?: number;
+  loyalty?: {
+    currentBalance: number;
+    lifetimeEarned: number;
+    lifetimeRedeemed: number;
+  } | null;
 }
 
 interface AuthContextType {
@@ -123,6 +129,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem("hoagy_access_token");
         localStorage.removeItem("hoagy_refresh_token");
         localStorage.removeItem("hoagy_user_email");
+        localStorage.removeItem("hoagy_pending_clover_order");
+        clearGuestOrderNumbers();
       }
       setUser(null);
     }

@@ -3,11 +3,13 @@ import staticCategories from "../../data/categories.json";
 import staticItems from "../../data/items.json";
 import { getCategories, getProductDetail, getProducts, resolveMediaUrl } from "../../services/api";
 import { useCart } from "../../context/CartContext";
+import { useLoyalty } from "../../context/LoyaltyContext";
 import ProductDetailModal, { MenuItemData } from "../../components/menu/ProductDetailModal";
 import "../../styles/main-menu.css";
 
 interface MainMenuPageProps {
   onBackToHome: () => void;
+  onNavigateDeals?: () => void;
   initialCategory?: string;
   initialSubCategory?: string;
 }
@@ -19,6 +21,7 @@ export interface ExtendedMenuItem extends MenuItemData {
 
 export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   onBackToHome: _onBackToHome,
+  onNavigateDeals,
   initialCategory = "all",
   initialSubCategory = "",
 }) => {
@@ -31,6 +34,7 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
   const [allItems, setAllItems] = useState<ExtendedMenuItem[]>(staticItems);
   const contentTopRef = useRef<HTMLDivElement>(null);
   const { addToCart, items: cartItems, updateQuantity } = useCart();
+  const { settings: loyaltySettings, calculatePointsForDollars } = useLoyalty();
 
   // Synchronize live categories & 86-list in-stock products from Django backend
   useEffect(() => {
@@ -288,6 +292,32 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
         {/* Left Column: Categories Sidebar */}
         <aside className="menu-sidebar">
           <div className="menu-sidebar__sticky">
+            {onNavigateDeals && (
+              <button
+                type="button"
+                onClick={onNavigateDeals}
+                style={{
+                  width: "100%",
+                  marginBottom: "14px",
+                  padding: "11px 14px",
+                  borderRadius: "12px",
+                  background: "linear-gradient(90deg, #fff5e5 0%, #ffe6bf 100%)",
+                  border: "1px solid rgba(243, 146, 0, 0.45)",
+                  color: "#8f3e00",
+                  fontWeight: 800,
+                  fontSize: "0.82rem",
+                  letterSpacing: "0.03em",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  cursor: "pointer",
+                  boxShadow: "0 3px 10px rgba(243, 146, 0, 0.12)",
+                }}
+              >
+                <span>PROMOTIONS / DEALS</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
             <h3 className="menu-sidebar__heading">Categories</h3>
             <ul className="menu-category-list">
               {categories.map((cat) => {
@@ -515,6 +545,11 @@ export const MainMenuPage: React.FC<MainMenuPageProps> = ({
                         (it.shortDescription || it.details) !== it.subCategory && (
                           <p className="menu-card__details">{it.shortDescription || it.details}</p>
                         )}
+                      {loyaltySettings?.isEnabled && calculatePointsForDollars(it.numericPrice) > 0 && (
+                        <div className="menu-card__loyalty-pill">
+                          ★ Earn {calculatePointsForDollars(it.numericPrice).toLocaleString()} points with this order
+                        </div>
+                      )}
 
                       {/* Compact Footer Row: Price on Left, Text Button / Stepper on Right */}
                       <div className="menu-card__footer" onClick={(e) => e.stopPropagation()}>

@@ -1,0 +1,380 @@
+/* ==========================================================================
+   HOAGY HOUSE CHICAGO — LOYALTY POINTS & REWARDS DESIGN SYSTEM
+   Matches Obsidian/Espresso (#18120e), Cream (#fbf8f4), & Amber/Gold (#f39200 / #ffb834)
+   ========================================================================== */
+
+/* 1. HOMEPAGE LOYALTY PROMO SECTION */
+.loyalty-home-section {
+  position: relative;
+  background: #fbf8f4;
+  padding: clamp(28px, 4vw, 56px) clamp(16px, 4vw, 56px);
+}
+
+.loyalty-home-card {
+  max-width: 1260px;
+  margin: 0 auto;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #16100c 0%, #241710 58%, #2e1d12 100%);
+  border: 1px solid rgba(255, 184, 52, 0.32);
+  box-shadow: 0 18px 46px rgba(24, 18, 14, 0.18);
+  padding: clamp(24px, 4vw, 48px);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(22px, 3vw, 44px);
+  align-items: center;
+  color: #fff8ee;
+  overflow: hidden;
+  position: relative;
+}
+
+@media (min-width: 900px) {
+  .loyalty-home-card {
+    grid-template-columns: 1.25fr 0.9fr;
+  }
+}
+
+.loyalty-home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(243, 146, 0, 0.16);
+  border: 1px solid rgba(255, 184, 52, 0.45);
+  color: #ffb834;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+.loyalty-home-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display, "Outfit", sans-serif);
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.loyalty-home-sub {
+  margin: 0 0 20px;
+  font-size: clamp(0.95rem, 1.3vw, 1.12rem);
+  line-height: 1.55;
+  color: rgba(255, 245, 224, 0.9);
+  max-width: 600px;
+}
+
+.loyalty-steps-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.loyalty-step-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 184, 52, 0.24);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.loyalty-step-val {
+  display: block;
+  font-family: var(--font-display, "Outfit", sans-serif);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #ffb834;
+}
+
+.loyalty-step-lbl {
+  display: block;
+  font-size: 0.78rem;
+  color: rgba(255, 245, 224, 0.8);
+  margin-top: 2px;
+}
+
+.loyalty-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.loyalty-home-cta {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(90deg, #f39200 0%, #e94e1b 100%);
+  color: #0b0704;
+  font-weight: 800;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(243, 146, 0, 0.4);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.loyalty-home-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(243, 146, 0, 0.55);
+}
+
+.loyalty-home-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(243, 146, 0, 0.22) 0%, rgba(255, 255, 255, 0.03) 68%);
+  border: 1px solid rgba(255, 184, 52, 0.22);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+}
+
+.loyalty-home-reward-img {
+  width: 100%;
+  max-width: 280px;
+  height: 190px;
+  object-fit: cover;
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  margin-bottom: 14px;
+}
+
+.loyalty-home-reward-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #ffb834;
+}
+
+.loyalty-home-reward-name {
+  margin: 4px 0 0;
+  font-family: var(--font-display, "Outfit", sans-serif);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+/* 2. MENU CARD & MODAL EARN INDICATORS */
+.menu-card__loyalty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(243, 146, 0, 0.11);
+  border: 1px solid rgba(243, 146, 0, 0.3);
+  color: #b85200;
+  font-size: 0.71rem;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.product-modal-loyalty-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  border-radius: 12px;
+  background: #fff8ed;
+  border: 1px solid rgba(243, 146, 0, 0.36);
+  color: #7c3800;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* 3. PROGRESS BAR & REWARD UNLOCK CARDS */
+.loyalty-progress-card {
+  background: #fff8ed;
+  border: 1px solid rgba(243, 146, 0, 0.35);
+  border-radius: 14px;
+  padding: 14px 16px;
+  color: #18120e;
+}
+
+.loyalty-progress-card--dark {
+  background: rgba(255, 248, 237, 0.08);
+  border-color: rgba(255, 184, 52, 0.3);
+  color: #fff8ee;
+}
+
+.loyalty-progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.loyalty-progress-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(28, 21, 16, 0.12);
+  overflow: hidden;
+}
+
+.loyalty-progress-card--dark .loyalty-progress-bar {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.loyalty-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f39200 0%, #ffb834 100%);
+  transition: width 0.35s ease;
+}
+
+.loyalty-progress-msg {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #5c5249;
+}
+
+.loyalty-progress-card--dark .loyalty-progress-msg {
+  color: #ffd996;
+}
+
+.loyalty-unlocked-banner {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1px solid rgba(22, 163, 74, 0.4);
+  border-radius: 14px;
+  padding: 12px 14px;
+  color: #166534;
+}
+
+.loyalty-unlocked-banner--dark {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  color: #dcfce7;
+}
+
+.loyalty-redeem-inline-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(90deg, #f39200 0%, #e94e1b 100%);
+  color: #0b0704;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+/* 4. ACCOUNT LOYALTY TAB */
+.loyalty-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.loyalty-stat-box {
+  background: #fbf8f4;
+  border: 1px solid rgba(28, 21, 16, 0.1);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.loyalty-stat-box--highlight {
+  background: linear-gradient(135deg, #18120e 0%, #2a1c12 100%);
+  border-color: rgba(255, 184, 52, 0.45);
+  color: #ffffff;
+}
+
+.loyalty-stat-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #78716c;
+  font-weight: 700;
+}
+
+.loyalty-stat-box--highlight .loyalty-stat-label {
+  color: #ffb834;
+}
+
+.loyalty-stat-value {
+  font-family: var(--font-display, "Outfit", sans-serif);
+  font-size: 1.65rem;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
+.loyalty-rewards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+  margin-top: 12px;
+  margin-bottom: 22px;
+}
+
+.loyalty-reward-tile {
+  background: #ffffff;
+  border: 1px solid rgba(28, 21, 16, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 14px rgba(28, 21, 16, 0.05);
+}
+
+.loyalty-reward-tile__img {
+  width: 100%;
+  height: 135px;
+  object-fit: cover;
+}
+
+.loyalty-reward-tile__body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.loyalty-tx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loyalty-tx-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fbf8f4;
+  border: 1px solid rgba(28, 21, 16, 0.08);
+  font-size: 0.85rem;
+}
+
+.loyalty-tx-delta--pos {
+  color: #15803d;
+  font-weight: 800;
+}
+
+.loyalty-tx-delta--neg {
+  color: #b85200;
+  font-weight: 800;
+}

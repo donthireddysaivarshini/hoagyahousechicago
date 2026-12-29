@@ -4,9 +4,10 @@ import siteData from "../../data/siteData.json";
 interface OrderModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onNavigateMenu?: () => void;
 }
 
-export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose }) => {
+export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, onNavigateMenu }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
@@ -71,7 +72,40 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose }) => {
 
         {/* Ordering Channels Stack */}
         <div className="order-modal-options">
-          {/* Option 1: DoorDash */}
+          {/* Option 1: Direct Order Now on Our Menu */}
+          {onNavigateMenu && (
+            <button
+              type="button"
+              className="order-modal-btn order-modal-btn--direct"
+              onClick={() => {
+                onClose();
+                onNavigateMenu();
+              }}
+              aria-label="Order Now directly on Hoagy House Menu"
+            >
+              <div className="order-modal-btn-icon-wrap order-modal-btn-icon-wrap--direct" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c46800" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
+              </div>
+              <div className="order-modal-btn-content">
+                <span className="order-modal-btn-badge order-modal-btn-badge--direct">ORDER DIRECT · NO MARKUP</span>
+                <span className="order-modal-btn-title">Order Now on Our Menu</span>
+                <span className="order-modal-btn-desc">Store pickup &amp; local delivery direct from our kitchen</span>
+              </div>
+              <div className="order-modal-btn-arrow" aria-hidden="true">
+                <span>Order Now</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+            </button>
+          )}
+
+          {/* Option 2: DoorDash */}
           <a
             href="https://www.doordash.com/store/hoagy-house-chicago-132473/122833947/?cursor=eyJzZWFyY2hfaXRlbV9jYXJvdXNlbF9jdXJzb3IiOnsicXVlcnkiOiJIb2FneSBob3VzZSAiLCJpdGVtX2lkcyI6W10sInNlYXJjaF90ZXJtIjoiaG9hZ3kgaG91c2UiLCJ2ZXJ0aWNhbF9pZCI6LTk5OSwidmVydGljYWxfbmFtZSI6ImFsbCIsInF1ZXJ5X2ludGVudCI6IlNUT1JFX1JYIn0sInN0b3JlX3ByaW1hcnlfdmVydGljYWxfaWRzIjpbMSwxMDAzMjIsMTAwMzMyLDEwMDMzMywxMTAwMzcsMTEwMDQ1LDExMDA1MiwxMTAwNTUsMTEwMDYyLDExMDA4MiwxMTAwODMsMTc1LDE3NiwxNzcsMTc4LDE3OSwxOTIsMTEwMDU4LDE5MywxOTVdfQ==&pickup=false"
             target="_blank"

@@ -5,7 +5,9 @@ import {
   APIProductVariant,
   resolveMediaUrl,
 } from "../../services/api";
+import { useLoyalty } from "../../context/LoyaltyContext";
 import "../../styles/customer-pages.css";
+import "../../styles/loyalty.css";
 
 export interface MenuItemData {
   id: string;
@@ -53,6 +55,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onClose,
   onAddToCart,
 }) => {
+  const { settings: loyaltySettings, calculatePointsForDollars } = useLoyalty();
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
   const [selectedModsByGroup, setSelectedModsByGroup] = useState<Record<number, number[]>>({});
@@ -440,6 +443,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               item.details ||
               "Flame-seared and seasoned fresh to order on Chicago's South Side. Crafted with authentic grill flavors."}
           </p>
+
+          {loyaltySettings?.isEnabled && calculatePointsForDollars(lineTotal) > 0 && (
+            <div className="product-modal-loyalty-banner">
+              <span aria-hidden="true">★</span>
+              <span>
+                You&apos;ll earn{" "}
+                <strong>{calculatePointsForDollars(lineTotal).toLocaleString()} reward points</strong>{" "}
+                with this purchase!
+              </span>
+            </div>
+          )}
 
           {(item.isHalalCertified || item.dietaryNotes || (item.prepTimeMinutes && item.prepTimeMinutes > 0) || item.ingredients) && (
             <div

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
-import { getOrderDetail, verifyHostedCheckout } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
+import { getOrderDetail, saveGuestOrderNumber, verifyHostedCheckout } from "../../services/api";
 import { PlacedOrderData } from "./CheckoutPage";
 import "../../styles/customer-pages.css";
 
@@ -16,6 +17,7 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
   onNavigateOrders,
 }) => {
   const { clearCart } = useCart();
+  const { isAuthenticated } = useAuth();
   const [resolvedOrder, setResolvedOrder] = useState<PlacedOrderData | null>(order);
   const [isVerifyingRedirect, setIsVerifyingRedirect] = useState(false);
 
@@ -80,18 +82,25 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
               name: it.name || it.item_name,
               quantity: it.quantity || 1,
               numericPrice: it.unitPrice ?? (it.numericPrice || 0) / Math.max(1, it.quantity || 1),
+              img: it.img || "",
               selectedOptions: it.selectedOptions || [],
             })),
           });
           if (res.paid) {
             clearCart();
             localStorage.removeItem("hoagy_pending_clover_order");
+            if (!isAuthenticated && (apiOrder.orderId || apiOrder.order_number || targetOrderNumber)) {
+              saveGuestOrderNumber(apiOrder.orderId || apiOrder.order_number || targetOrderNumber);
+            }
           }
         } else if (savedPending?.orderData) {
           setResolvedOrder(savedPending.orderData);
           if (res.paid) {
             clearCart();
             localStorage.removeItem("hoagy_pending_clover_order");
+            if (!isAuthenticated && savedPending.orderNumber) {
+              saveGuestOrderNumber(savedPending.orderNumber);
+            }
           }
         }
       })
@@ -254,11 +263,11 @@ export const OrderConfirmationPage: React.FC<OrderConfirmationPageProps> = ({
             <h4 className="confirmation-next-title">What happens next?</h4>
             <ul className="confirmation-steps-list">
               <li>Our South Side kitchen is seasoning and grilling your order fresh.</li>
-              <li>You will receive an automated text receipt and status notification at {orderData.customerPhone}.</li>
+              <li>Track your live preparation and fulfillment status anytime under <strong>My Orders</strong> or from the live status bar below.</li>
               <li>
                 {orderData.fulfillmentType === "DELIVERY"
-                  ? "Our driver will contact you upon arriving within your 3-mile delivery zone."
-                  : "Head to 7116 S Yates Blvd counter for quick pickup in ~15-25 minutes."}
+                  ? `Please keep ${orderData.customerPhone} handy in case our delivery driver needs to reach you at drop-off, or call (773) 891-2416 with Order #${orderData.orderId}.`
+                  : `Head to 7116 S Yates Blvd counter for pickup in ~15–25 minutes (keep Order #${orderData.orderId} handy, or call (773) 891-2416 with any updates).`}
               </li>
             </ul>
           </div>

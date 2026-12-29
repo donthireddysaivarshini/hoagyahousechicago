@@ -7,6 +7,7 @@ interface HeaderProps {
   currentView?: string;
   onNavigateHome?: () => void;
   onNavigateMenu?: () => void;
+  onNavigateDeals?: () => void;
   onNavigateContact?: () => void;
   onNavigateAuth?: () => void;
   onNavigateOrders?: () => void;
@@ -18,6 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentView = "home",
   onNavigateHome,
   onNavigateMenu,
+  onNavigateDeals,
   onNavigateContact,
   onNavigateAuth,
   onNavigateOrders,
@@ -52,9 +54,14 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className={`site-header ${isSticky ? "is-sticky" : ""}`} id="siteHeader">
+      <header
+        className={`site-header ${isSticky ? "is-sticky" : ""} ${
+          currentView === "home" ? "site-header--home" : "site-header--subpage"
+        }`}
+        id="siteHeader"
+      >
         <div className="site-header__bar">
-          {/* Left Side: Explore Menu on Home, or Home Back Button on other views */}
+          {/* Left Side: Explore Menu + Promotions / Deals on Home, or Back Home + Promotions / Deals on other views */}
           <div className="site-header__left">
             {currentView === "home" ? (
               <button
@@ -88,6 +95,18 @@ export const Header: React.FC<HeaderProps> = ({
                   <polyline points="12 19 5 12 12 5" />
                 </svg>
                 <span className="site-header__back-text">Home</span>
+              </button>
+            )}
+
+            {onNavigateDeals && (
+              <button
+                type="button"
+                className={`site-header__deals-btn ${currentView === "deals" ? "is-active" : ""}`}
+                onClick={onNavigateDeals}
+                aria-label="Promotions and Deals"
+              >
+                <span className="site-header__deals-dot" aria-hidden="true" />
+                <span>Promotions / Deals</span>
               </button>
             )}
           </div>
@@ -140,15 +159,25 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="site-header__order-text-desktop">Cart</span>
             </button>
 
-            {/* Order Online External Delivery Options */}
+            {/* 1st CTA: Order Online (External + Direct Popup) */}
             <button
               type="button"
               className="site-header__order-btn"
               onClick={onOpenOrderModal}
-              aria-label="Order Online on DoorDash or Uber Eats"
+              aria-label="Order Online options"
             >
               <span className="site-header__order-text-desktop">Order Online</span>
-              <span className="site-header__order-text-mobile">Order</span>
+              <span className="site-header__order-text-mobile">Order Online</span>
+            </button>
+
+            {/* 2nd CTA: Order Now (Direct to Menu) */}
+            <button
+              type="button"
+              className="site-header__order-now-btn"
+              onClick={onNavigateMenu}
+              aria-label="Order Now on Our Menu"
+            >
+              <span>Order Now</span>
             </button>
 
             {/* Hamburger Nav Button */}
@@ -175,6 +204,7 @@ export const Header: React.FC<HeaderProps> = ({
         onClose={() => setIsNavOpen(false)}
         onNavigateHome={onNavigateHome || (() => {})}
         onNavigateMenu={onNavigateMenu || (() => {})}
+        onNavigateDeals={onNavigateDeals}
         onNavigateContact={onNavigateContact || (() => {})}
         onNavigateAuth={onNavigateAuth}
         onNavigateOrders={onNavigateOrders}

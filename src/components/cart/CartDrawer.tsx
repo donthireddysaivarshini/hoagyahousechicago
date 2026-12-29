@@ -1,16 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
-import { getPaymentConfig, resolveMediaUrl } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
+import { useLoyalty } from "../../context/LoyaltyContext";
+import { getPaymentConfig, LoyaltyRewardData, resolveMediaUrl } from "../../services/api";
+import RewardRedeemModal from "../loyalty/RewardRedeemModal";
 import "../../styles/cart-drawer.css";
+import "../../styles/loyalty.css";
 
 interface CartDrawerProps {
   onNavigateToMenu?: () => void;
   onNavigateToCheckout?: () => void;
+  onNavigateToAuth?: () => void;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   onNavigateToMenu,
   onNavigateToCheckout,
+  onNavigateToAuth,
 }) => {
   const {
     items,
@@ -21,7 +27,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     clearCart,
     totalCount,
     subtotal,
+    rewardRedemptions,
+    addRewardRedemption,
+    removeRewardRedemption,
   } = useCart();
+  const { isAuthenticated } = useAuth();
+  const {
+    settings: loyaltySettings,
+    accountData,
+    primaryReward,
+    rewards,
+    calculatePointsForDollars,
+  } = useLoyalty();
+  const [customizeReward, setCustomizeReward] = useState<LoyaltyRewardData | null>(null);
 
   const [taxRate, setTaxRate] = useState<number>(0);
   const [taxRatePercent, setTaxRatePercent] = useState<number>(0);
@@ -95,6 +113,38 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setIsCartOpen(false);
   };
 
+  const handleRedeemClick = (reward: LoyaltyRewardData) => {
+    const maxPerOrder = loyaltySettings?.maxRewardsPerOrder ?? 1;
+    if (reward.modifierGroups && reward.modifierGroups.length > 0) {
+      setCustomizeReward(reward);
+      return;
+    }
+    addRewardRedemption(
+      {
+        rewardId: reward.id,
+        name: reward.name,
+        productName: reward.productName,
+        variantName: reward.variantName,
+        imageUrl: reward.imageUrl,
+        pointsRequired: reward.pointsRequired,
+        modifierIds: [],
+        selectedOptions: [],
+        paidExtraPrice: 0,
+      },
+      maxPerOrder
+    );
+  };
+
+  const potentialOrderPoints = calculatePointsForDollars(subtotal);
+  const currentBalance = accountData?.account.currentBalance ?? 0;
+  const unlockedRewards = (rewards || []).filter(
+    (r) => isAuthenticated && currentBalance >= r.pointsRequired && !rewardRedemptions.some((x) => x.rewardId === r.id)
+  );
+  const nextTarget = primaryReward || rewards?.[0] || null;
+  const targetReq = nextTarget?.pointsRequired || 1000;
+  const progressPct = Math.min(100, Math.round((currentBalance / Math.max(1, targetReq)) * 100));
+  const ptsRemaining = Math.max(0, targetReq - currentBalance);
+
   return (
     <div
       className={`cart-drawer-overlay ${isCartOpen ? "is-open" : ""}`}
@@ -137,7 +187,91 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
         {/* Content */}
         <div className="cart-drawer__body">
-          {items.length === 0 ? (
+          {/* Dynamic Loyalty Points & Reward Redemption Panel */}
+          {loyaltySettings?.isEnabled && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "14px" }}>
+              {isAuthenticated ? (
+                <>
+                  <div className="loyalty-progress-card">
+                    <div className="loyalty-progress-top">
+                      <span>Your Balance: {currentBalance.toLocaleString()} / {targetReq.toLocaleString()} pts</span>
+                      <span>{progressPct}%</span>
+                    </div>
+                    <div className="loyalty-progress-bar">
+                      <div className="loyalty-progress-fill" style={{ width: `${progressPct}%` }} />
+                    </div>
+                    <p className="loyalty-progress-msg">
+                      {potentialOrderPoints > 0
+                        ? `You'll earn ${potentialOrderPoints.toLocaleString()} points with this order!`
+                        : ptsRemaining > 0
+                        ? `Just ${ptsRemaining.toLocaleString()} more points for a FREE ${nextTarget?.name.replace(/^Free\s+/i, "") || "reward"}!`
+                        : `Your ${nextTarget?.name || "reward"} is waiting!`}
+                    </p>
+                  </div>
+
+                  {unlockedRewards.length > 0 && rewardRedemptions.length < (loyaltySettings.maxRewardsPerOrder ?? 1) && (
+                    <div className="loyalty-unlocked-banner">
+                      <div style={{ fontWeight: 800, fontSize: "0.84rem", marginBottom: "6px" }}>
+                        Congratulations! You&apos;ve unlocked a FREE reward:
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                        {unlockedRewards.map((rw) => (
+                          <div
+                            key={rw.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "8px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>
+                              {rw.name} ({rw.pointsRequired.toLocaleString()} pts)
+                            </span>
+                            <button
+                              type="button"
+                              className="loyalty-redeem-inline-btn"
+                              onClick={() => handleRedeemClick(rw)}
+                            >
+                              Redeem Reward
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : totalCount > 0 && potentialOrderPoints > 0 ? (
+                <div className="loyalty-progress-card">
+                  <div className="loyalty-progress-top">
+                    <span>★ Hoagy House Rewards</span>
+                    <span>+{potentialOrderPoints.toLocaleString()} pts</span>
+                  </div>
+                  <p className="loyalty-progress-msg" style={{ marginTop: "2px" }}>
+                    Sign in to earn{" "}
+                    <strong>{potentialOrderPoints.toLocaleString()} points</strong> on this order toward a{" "}
+                    {nextTarget?.name || "free 6-inch sandwich"}!
+                  </p>
+                  {onNavigateToAuth && (
+                    <button
+                      type="button"
+                      className="loyalty-redeem-inline-btn"
+                      style={{ marginTop: "8px" }}
+                      onClick={() => {
+                        setIsCartOpen(false);
+                        onNavigateToAuth();
+                      }}
+                    >
+                      Sign In to Earn Points →
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {totalCount === 0 ? (
             <div className="cart-drawer__empty">
               <div className="cart-drawer__empty-icon">
                 <svg
@@ -182,6 +316,64 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : (
             <ul className="cart-drawer__list">
+              {rewardRedemptions.map((rw) => (
+                <li
+                  key={`reward-${rw.rewardId}`}
+                  className="cart-item"
+                  style={{ borderColor: "rgba(74, 222, 128, 0.45)", background: "rgba(34, 197, 94, 0.08)" }}
+                >
+                  <img
+                    src={resolveMediaUrl(rw.imageUrl) || "/images/italian-beef-sandwich.webp"}
+                    alt={rw.name}
+                    className="cart-item__img"
+                    loading="lazy"
+                  />
+                  <div className="cart-item__info">
+                    <div className="cart-item__top">
+                      <h4 className="cart-item__name">★ {rw.name}</h4>
+                      <button
+                        type="button"
+                        className="cart-item__remove"
+                        onClick={() => removeRewardRedemption(rw.rewardId)}
+                        aria-label={`Remove ${rw.name}`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <span className="cart-item__details">
+                      {rw.productName}{rw.variantName ? ` (${rw.variantName})` : ""} · Redeemed for {rw.pointsRequired.toLocaleString()} pts
+                    </span>
+                    {rw.selectedOptions && rw.selectedOptions.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", margin: "4px 0" }}>
+                        {rw.selectedOptions.map((opt, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              fontSize: "0.72rem",
+                              background: "rgba(243, 146, 0, 0.14)",
+                              border: "1px solid rgba(243, 146, 0, 0.35)",
+                              color: "#8a4200",
+                              fontWeight: 600,
+                              padding: "2px 6px",
+                              borderRadius: "4px",
+                            }}
+                          >
+                            {opt}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="cart-item__bottom">
+                      <span style={{ fontSize: "0.74rem", fontWeight: 800, color: "#15803d" }}>
+                        FREE LOYALTY REWARD
+                      </span>
+                      <span className="cart-item__price">
+                        {rw.paidExtraPrice && rw.paidExtraPrice > 0 ? `$${rw.paidExtraPrice.toFixed(2)}` : "$0.00 FREE"}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              ))}
               {items.map((it) => {
                 const lineKey = it.cartKey || it.id;
                 const itemTotal = (it.numericPrice || 0) * it.quantity;
@@ -227,9 +419,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                               key={i}
                               style={{
                                 fontSize: "0.72rem",
-                                background: "rgba(255, 184, 52, 0.1)",
-                                border: "1px solid rgba(255, 184, 52, 0.25)",
-                                color: "#ffb834",
+                                background: "rgba(243, 146, 0, 0.13)",
+                                border: "1px solid rgba(243, 146, 0, 0.32)",
+                                color: "#8a4200",
+                                fontWeight: 600,
                                 padding: "2px 6px",
                                 borderRadius: "4px",
                               }}
@@ -272,7 +465,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {/* Footer Summary */}
-        {items.length > 0 && (
+        {totalCount > 0 && (
           <div className="cart-drawer__footer">
             <div className="cart-drawer__row">
               <span className="cart-drawer__label">Subtotal</span>
@@ -292,7 +485,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 ${total.toFixed(2)}
               </span>
             </div>
-            <p style={{ fontSize: "0.75rem", color: "#a8a29e", margin: "6px 0 16px", lineHeight: "1.4" }}>
+            <p style={{ fontSize: "0.75rem", color: "#5c5249", margin: "6px 0 16px", lineHeight: "1.4" }}>
               * Final total including delivery fee{taxRate > 0 ? " and verified tax" : ""} is calculated at checkout.
             </p>
 
@@ -324,13 +517,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               onClick={handleContinueShopping}
               style={{
                 width: "100%",
-                background: "transparent",
-                border: "1px solid rgba(255, 255, 255, 0.15)",
-                color: "#d6d3d1",
+                background: "#ffffff",
+                border: "1px solid rgba(28, 21, 16, 0.16)",
+                color: "#2c2018",
                 padding: "10px",
                 borderRadius: "8px",
                 fontSize: "0.85rem",
-                fontWeight: 600,
+                fontWeight: 700,
                 cursor: "pointer",
                 marginTop: "10px",
                 transition: "all 0.2s ease",
@@ -354,6 +547,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         )}
       </aside>
+      <RewardRedeemModal
+        reward={customizeReward}
+        isOpen={Boolean(customizeReward)}
+        onClose={() => setCustomizeReward(null)}
+        onConfirm={(payload) => addRewardRedemption(payload, loyaltySettings?.maxRewardsPerOrder ?? 1)}
+        freeIncludesPaidModifiers={Boolean(loyaltySettings?.freeRewardIncludesPaidModifiers)}
+      />
     </div>
   );
 };

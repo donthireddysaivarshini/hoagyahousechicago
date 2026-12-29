@@ -108,6 +108,18 @@ export interface CartCalculationSummary {
   grandTotal: number;
 }
 
+export interface CartLoyaltySummary {
+  isEnabled: boolean;
+  isAuthenticated: boolean;
+  pointsPerDollar: number;
+  eligibleSpendCents: number;
+  pointsToEarn: number;
+  potentialGuestPoints: number;
+  pointsRedeemed: number;
+  currentBalance: number;
+  balanceAfterOrder: number;
+}
+
 export interface CartCalculationResult {
   valid: boolean;
   fulfillmentType: "PICKUP" | "DELIVERY";
@@ -120,6 +132,7 @@ export interface CartCalculationResult {
   deliveryEligible: boolean;
   deliveryMessage: string;
   summary: CartCalculationSummary;
+  loyalty?: CartLoyaltySummary;
   warnings: string[];
 }
 
@@ -261,6 +274,10 @@ export async function calculateCart(payload: {
     | string;
   couponCode?: string;
   tipAmount?: number;
+  rewardRedemptions?: Array<{
+    rewardId: number;
+    modifierIds?: number[];
+  }>;
 }): Promise<CartCalculationResult> {
   return apiRequest<CartCalculationResult>("/cart/calculate/", {
     method: "POST",
@@ -323,12 +340,17 @@ export async function createCheckoutOrder(orderData: {
     selectedOptions?: string[];
     modifier_ids?: number[];
   }>;
+  rewardRedemptions?: Array<{
+    rewardId: number;
+    modifierIds?: number[];
+  }>;
 }): Promise<{
   orderId: number;
   orderNumber: string;
   fulfillmentType: "PICKUP" | "DELIVERY";
   deliveryDistanceMiles: number;
   summary: CartCalculationSummary;
+  loyalty?: CartLoyaltySummary;
   cents: {
     subtotalCents: number;
     discountCents: number;
@@ -336,8 +358,10 @@ export async function createCheckoutOrder(orderData: {
     deliveryFeeCents: number;
     grandTotalCents: number;
   };
+  requiresPayment?: boolean;
   status: string;
   paymentStatus: string;
+  order?: any;
 }> {
   return apiRequest("/cart/checkout-order/", {
     method: "POST",
@@ -414,10 +438,11 @@ export async function getOrderDetail(lookup: number | string): Promise<any> {
   return apiRequest(`/orders/${lookup}/`);
 }
 
-export async function getOrderHistory(email?: string, lookup?: string): Promise<any[]> {
+export async function getOrderHistory(email?: string, lookup?: string, phone?: string): Promise<any[]> {
   const params = new URLSearchParams();
   if (email) params.set("email", email);
   if (lookup) params.set("lookup", lookup);
+  if (phone) params.set("phone", phone);
   const query = params.toString() ? `?${params.toString()}` : "";
   return apiRequest(`/orders/history/${query}`);
 }
@@ -553,6 +578,7 @@ export interface HomepageContentPayload {
     sunday_hours: string;
     doordash_url: string;
     ubereats_url: string;
+    loginBannerImageUrl?: string;
   } | null;
   hero: {
     badge_text: string;
@@ -585,4 +611,180 @@ export interface HomepageContentPayload {
 
 export async function getHomepageContent(): Promise<HomepageContentPayload> {
   return apiRequest<HomepageContentPayload>("/content/homepage/");
+}
+
+export interface DealItemData {
+  id: number;
+  dealCategoryId: number;
+  dealCategorySlug: string;
+  dealCategoryName: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  dealType: "PERCENT_OFF" | "FIXED_OFF" | "COMBO" | "BOGO" | "CUSTOM";
+  discountBadge: string;
+  dealPriceCents: number | null;
+  dealPrice: string;
+  originalPriceCents: number | null;
+  originalPrice: string;
+  promoCode: string;
+  couponDiscountType: string;
+  couponDiscountValue: number | null;
+  linkedProductId: number | null;
+  linkedProductSlug: string;
+  linkedProductName: string;
+  targetCategorySlug: string;
+  targetCategoryName: string;
+  imageUrl: string;
+  termsText: string;
+  isFeatured: boolean;
+  sortOrder: number;
+}
+
+export interface DealCategoryData {
+  id: number;
+  slug: string;
+  name: string;
+  badgeText: string;
+  description: string;
+  sortOrder: number;
+  dealsCount: number;
+  deals: DealItemData[];
+}
+
+export interface DealsPayload {
+  categories: DealCategoryData[];
+  deals: DealItemData[];
+}
+
+export async function getDealsPromotions(categorySlug?: string): Promise<DealsPayload> {
+  const query = categorySlug && categorySlug !== "all" ? `?category=${encodeURIComponent(categorySlug)}` : "";
+  return apiRequest<DealsPayload>(`/content/deals/${query}`);
+}
+
+// ----------------- LOYALTY & REWARDS -----------------
+export interface LoyaltySettingsData {
+  isEnabled: boolean;
+  programName: string;
+  pointsPerDollar: number;
+  minimumPurchaseCents: number;
+  minimumPurchase: number;
+  eligibleSpendBasis: string;
+  roundingPolicy: "ROUND" | "FLOOR" | "CEIL";
+  freeRewardIncludesPaidModifiers: boolean;
+  maxRewardsPerOrder: number;
+  allowSameRewardRepeat: boolean;
+  requirePaidItemForRedemption: boolean;
+  earnPointsOnRewardOrders: boolean;
+  heroHeadline: string;
+  heroSubheadline: string;
+  programDescription: string;
+  heroCtaLabel: string;
+}
+
+export interface LoyaltyRewardData {
+  id: number;
+  name: string;
+  rewardDescription: string;
+  productId: number;
+  productSlug: string;
+  productName: string;
+  variantId: number | null;
+  variantName: string;
+  pointsRequired: number;
+  imageUrl: string;
+  normalPriceCents: number;
+  normalPrice: string;
+  isActive: boolean;
+  isPrimaryFeatured: boolean;
+  isAvailable: boolean;
+  displayOrder: number;
+  modifierGroups?: APIModifierGroup[];
+}
+
+export interface LoyaltyConfigPayload {
+  settings: LoyaltySettingsData;
+  primaryReward: LoyaltyRewardData | null;
+  rewards: LoyaltyRewardData[];
+}
+
+export interface LoyaltyTransactionData {
+  id: number;
+  transactionType: string;
+  transactionLabel: string;
+  pointsDelta: number;
+  balanceAfter: number;
+  eligibleSpendCents: number;
+  orderNumber: string;
+  rewardName: string;
+  description: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface LoyaltyAccountPayload extends LoyaltyConfigPayload {
+  account: {
+    currentBalance: number;
+    lifetimeEarned: number;
+    lifetimeRedeemed: number;
+  };
+  progress: {
+    targetRewardId?: number;
+    targetRewardName: string;
+    pointsRequired: number;
+    currentPoints: number;
+    pointsRemaining: number;
+    progressPercent: number;
+    isUnlocked: boolean;
+  };
+  unlockedRewards: LoyaltyRewardData[];
+  transactions: LoyaltyTransactionData[];
+}
+
+export async function getLoyaltyConfig(): Promise<LoyaltyConfigPayload> {
+  return apiRequest<LoyaltyConfigPayload>("/loyalty/config/");
+}
+
+export async function getLoyaltyAccount(): Promise<LoyaltyAccountPayload> {
+  return apiRequest<LoyaltyAccountPayload>("/loyalty/account/");
+}
+
+export async function getLoyaltyTransactions(): Promise<LoyaltyTransactionData[]> {
+  return apiRequest<LoyaltyTransactionData[]>("/loyalty/transactions/");
+}
+
+const GUEST_ORDERS_KEY = "hoagy_guest_orders_v1";
+
+/** Returns order numbers placed during the current logged-out guest session on this browser. */
+export function getSavedGuestOrderNumbers(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(GUEST_ORDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string" && x.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Records a guest order number locally without mixing with previously signed-in accounts. */
+export function saveGuestOrderNumber(orderNumber: string): void {
+  if (typeof window === "undefined" || !orderNumber) return;
+  try {
+    const existing = getSavedGuestOrderNumbers().filter((n) => n !== orderNumber);
+    localStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify([orderNumber, ...existing].slice(0, 5)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/** Clears guest-session order tracking (called automatically on logout). */
+export function clearGuestOrderNumbers(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(GUEST_ORDERS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }

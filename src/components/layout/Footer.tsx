@@ -90,16 +90,22 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateContact, onNavigateOrd
                     type="button"
                     onClick={onNavigateOrders}
                     style={{
-                      background: "none",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      marginTop: "10px",
+                      background: "linear-gradient(90deg, #f39200 0%, #e94e1b 100%)",
                       border: "none",
-                      color: "#b85200",
+                      borderRadius: "999px",
+                      color: "#0b0704",
                       font: "inherit",
-                      fontWeight: 700,
-                      fontSize: "0.78rem",
+                      fontWeight: 800,
+                      fontSize: "0.75rem",
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
                       cursor: "pointer",
-                      padding: "6px 0 0",
-                      textDecoration: "underline",
-                      textUnderlineOffset: "3px",
+                      padding: "8px 16px",
+                      boxShadow: "0 3px 10px rgba(243, 146, 0, 0.28)",
                     }}
                   >
                     TRACK MY ORDER →

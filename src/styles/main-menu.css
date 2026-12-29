@@ -6,15 +6,15 @@
 .main-menu-page {
   background: #fbf8f4;
   min-height: 100vh;
-  padding-top: 76px; /* Offset for fixed header */
-  padding-bottom: 80px;
+  padding-top: clamp(104px, 12vh, 122px); /* Offset for compact subpage header */
+  padding-bottom: 88px;
   color: #18120e;
 }
 
 @media (max-width: 768px) {
   .main-menu-page {
-    padding-top: 56px;
-    padding-bottom: 60px;
+    padding-top: 78px;
+    padding-bottom: 72px;
   }
 }
 
@@ -59,7 +59,7 @@
 /* ---------- LEFT COLUMN: CATEGORIES SIDEBAR (STICKY & INSIDE SCROLLABLE) ---------- */
 .menu-sidebar {
   position: sticky;
-  top: 80px; /* Directly below the sticky luxury header */
+  top: 106px; /* Directly below the sticky luxury header */
   align-self: start;
   height: fit-content;
   z-index: 40;
@@ -67,8 +67,8 @@
 
 .menu-sidebar__sticky {
   position: sticky;
-  top: 80px;
-  max-height: calc(100dvh - 100px);
+  top: 106px;
+  max-height: calc(100dvh - 122px);
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;

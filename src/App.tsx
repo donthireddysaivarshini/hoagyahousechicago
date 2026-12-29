@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   HomePage,
   MenuPage,
+  DealsPage,
   ContactPage,
   AuthPage,
   CheckoutPage,
@@ -20,6 +21,7 @@ import Footer from "./components/layout/Footer";
 import OrderModal from "./components/common/OrderModal";
 import { CartProvider, useCart } from "./context/CartContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { LoyaltyProvider } from "./context/LoyaltyContext";
 import CartDrawer from "./components/cart/CartDrawer";
 import ScrollToTopButton from "./components/common/ScrollToTopButton";
 import LiveStatusCartDock from "./components/common/LiveStatusCartDock";
@@ -27,6 +29,7 @@ import LiveStatusCartDock from "./components/common/LiveStatusCartDock";
 type ViewType =
   | "home"
   | "menu"
+  | "deals"
   | "contact"
   | "auth"
   | "admin"
@@ -91,6 +94,9 @@ const resolveRouteFromLocation = (): {
   if (pathname === "/contact" || hash.startsWith("#contact")) {
     return { view: "contact" };
   }
+  if (pathname === "/deals" || pathname === "/promotions" || hash.startsWith("#deals") || hash.startsWith("#promotions")) {
+    return { view: "deals" };
+  }
   if (pathname === "/menu" || hash.startsWith("#menu")) {
     return { view: "menu" };
   }
@@ -114,8 +120,18 @@ const AppContent: React.FC = () => {
   const [isNavSweeping, setIsNavSweeping] = useState(false);
   const pendingNavRef = useRef<(() => void) | null>(null);
 
-  const { toastMessage } = useCart();
+  const { toastMessage, clearRewardRedemptions } = useCart();
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+
+  // Clear in-memory active order & reward redemptions immediately when user logs out
+  const wasAuthenticatedRef = useRef(isAuthenticated);
+  useEffect(() => {
+    if (wasAuthenticatedRef.current && !isAuthenticated) {
+      setCurrentPlacedOrder(null);
+      clearRewardRedemptions();
+    }
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated, clearRewardRedemptions]);
 
   // Helper: check if a target is an admin page or route (Strictly bypass transitions for admin)
   const isAdminRoute = (routeOrHash?: string) => {
@@ -299,6 +315,15 @@ const AppContent: React.FC = () => {
     [executeClientTransition]
   );
 
+  const navigateToDeals = useCallback(() => {
+    if (window.location.pathname !== "/" && window.location.pathname !== "/deals") {
+      window.history.pushState(null, "", "/deals");
+    } else if (window.location.hash !== "#deals") {
+      window.location.hash = "deals";
+    }
+    executeClientTransition("deals");
+  }, [executeClientTransition]);
+
   const navigateToContact = useCallback(() => {
     if (window.location.pathname !== "/" && window.location.pathname !== "/contact") {
       window.history.pushState(null, "", "/contact");
@@ -425,6 +450,7 @@ const AppContent: React.FC = () => {
           currentView={currentView}
           onNavigateHome={navigateToHome}
           onNavigateMenu={() => navigateToMenu("all")}
+          onNavigateDeals={navigateToDeals}
           onNavigateContact={navigateToContact}
           onNavigateAuth={() => navigateToAuth("login")}
           onNavigateOrders={navigateToOrders}
@@ -439,6 +465,7 @@ const AppContent: React.FC = () => {
         <HomePage
           isActive={currentView === "home"}
           onNavigateToMenu={navigateToMenu}
+          onNavigateAccountOrAuth={navigateToProfile}
           onOpenOrderModal={() => setIsOrderModalOpen(true)}
         />
 
@@ -449,8 +476,20 @@ const AppContent: React.FC = () => {
         >
           <MenuPage
             onBackToHome={navigateToHome}
+            onNavigateDeals={navigateToDeals}
             initialCategory={selectedCategory}
             initialSubCategory={selectedSubCategory}
+          />
+        </div>
+
+        {/* Promotions & Deals Page (Dynamic Categories & Offers from Django Admin) */}
+        <div
+          id="dealsView"
+          style={{ display: currentView === "deals" ? "block" : "none" }}
+        >
+          <DealsPage
+            onNavigateMenu={(categorySlug) => navigateToMenu(categorySlug || "all")}
+            onNavigateHome={navigateToHome}
           />
         </div>
 
@@ -473,6 +512,10 @@ const AppContent: React.FC = () => {
           <CheckoutPage
             onBackToMenu={() => navigateToMenu("all")}
             onOrderSuccess={(placedOrder) => navigateToConfirmation(placedOrder)}
+            onNavigateAuth={() => {
+              setRedirectAfterLogin("checkout");
+              navigateToAuth("login");
+            }}
           />
         </div>
 
@@ -578,6 +621,10 @@ const AppContent: React.FC = () => {
           <CartDrawer
             onNavigateToMenu={navigateToMenu}
             onNavigateToCheckout={navigateToCheckout}
+            onNavigateToAuth={() => {
+              setRedirectAfterLogin("checkout");
+              navigateToAuth("login");
+            }}
           />
           <ScrollToTopButton />
           <LiveStatusCartDock
@@ -588,6 +635,7 @@ const AppContent: React.FC = () => {
           <OrderModal
             isOpen={isOrderModalOpen}
             onClose={() => setIsOrderModalOpen(false)}
+            onNavigateMenu={() => navigateToMenu("all")}
           />
           {toastMessage && (
             <div className="cart-toast" role="status" aria-live="polite">
@@ -604,9 +652,11 @@ const AppContent: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <AuthProvider>
-      <CartProvider>
-        <AppContent />
-      </CartProvider>
+      <LoyaltyProvider>
+        <CartProvider>
+          <AppContent />
+        </CartProvider>
+      </LoyaltyProvider>
     </AuthProvider>
   );
 };

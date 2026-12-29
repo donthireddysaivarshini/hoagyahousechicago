@@ -7,6 +7,7 @@ interface FullScreenNavMenuProps {
   onClose: () => void;
   onNavigateHome: () => void;
   onNavigateMenu: () => void;
+  onNavigateDeals?: () => void;
   onNavigateContact: () => void;
   onNavigateAuth?: () => void;
   onNavigateOrders?: () => void;
@@ -19,6 +20,7 @@ export const FullScreenNavMenu: React.FC<FullScreenNavMenuProps> = ({
   onClose,
   onNavigateHome,
   onNavigateMenu,
+  onNavigateDeals,
   onNavigateContact,
   onNavigateAuth,
   onNavigateOrders,
@@ -68,8 +70,22 @@ export const FullScreenNavMenu: React.FC<FullScreenNavMenuProps> = ({
       },
       isActive: currentView === "menu",
     },
+    ...(onNavigateDeals
+      ? [
+          {
+            num: "03",
+            id: "deals",
+            label: "PROMOTIONS / DEALS",
+            onClick: () => {
+              onClose();
+              onNavigateDeals();
+            },
+            isActive: currentView === "deals",
+          },
+        ]
+      : []),
     {
-      num: "03",
+      num: onNavigateDeals ? "04" : "03",
       id: "contact",
       label: "CONTACT US",
       onClick: () => {
@@ -79,7 +95,7 @@ export const FullScreenNavMenu: React.FC<FullScreenNavMenuProps> = ({
       isActive: currentView === "contact",
     },
     {
-      num: "04",
+      num: onNavigateDeals ? "05" : "04",
       id: "cart",
       label: "CART",
       badge: totalCount > 0 ? String(totalCount) : undefined,
@@ -90,7 +106,7 @@ export const FullScreenNavMenu: React.FC<FullScreenNavMenuProps> = ({
       isActive: false,
     },
     {
-      num: "05",
+      num: onNavigateDeals ? "06" : "05",
       id: "account",
       label: "ACCOUNT",
       onClick: () => {

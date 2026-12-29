@@ -9,7 +9,7 @@
 /* --- SHARED PAGE CONTAINER WITH AMBER-EMBER GLOW GRADIENTS --- */
 .customer-page-container {
   min-height: 100vh;
-  padding: clamp(84px, 11vh, 120px) clamp(14px, 3.8vw, 40px) clamp(60px, 8vh, 90px);
+  padding: clamp(114px, 13vh, 138px) clamp(14px, 3.8vw, 40px) clamp(76px, 9vh, 108px);
   background: #fbf8f4;
   background-image: 
     radial-gradient(ellipse 90% 50% at 50% -12%, rgba(243, 146, 0, 0.08), transparent 70%),
@@ -20,6 +20,13 @@
   position: relative;
   overflow-x: hidden;
   box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .customer-page-container {
+    padding-top: 88px;
+    padding-bottom: 92px;
+  }
 }
 
 .customer-page-inner {
@@ -1157,31 +1164,56 @@
 .order-row-items {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 6px 0;
 }
 
 .order-item-line {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  font-size: 0.88rem;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.9rem;
 }
 
 .order-item-left {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.order-item-thumb {
+  width: clamp(54px, 7vw, 66px);
+  height: clamp(54px, 7vw, 66px);
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: center;
+  flex-shrink: 0;
+  background: #fbf8f4;
+  border: 1px solid rgba(28, 21, 16, 0.1);
+  box-shadow: 0 3px 10px rgba(28, 21, 16, 0.08);
+}
+
+.order-item-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.order-item-headline {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  flex: 1;
-  min-width: 0;
 }
 
 .order-item-qty {
   font-weight: 800;
   color: #b85200;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
 }
 
 .order-item-title {

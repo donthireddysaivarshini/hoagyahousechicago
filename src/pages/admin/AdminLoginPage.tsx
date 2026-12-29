@@ -1,5 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { getHomepageContent, loginWithEmailAPI, resolveMediaUrl } from "../../services/api";
 import "../../styles/auth.css";
+
+const DEFAULT_LOGIN_BANNER = "/images/hoagy_house_storefront.webp";
 
 export interface AdminLoginPageProps {
   onSuccess?: () => void;
@@ -15,35 +18,73 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [bannerImage, setBannerImage] = useState<string>(DEFAULT_LOGIN_BANNER);
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    let active = true;
+    getHomepageContent()
+      .then((payload) => {
+        if (!active) return;
+        const dynamicImg = resolveMediaUrl(payload?.siteSettings?.loginBannerImageUrl);
+        if (dynamicImg) setBannerImage(dynamicImg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMsg(null);
 
-    // Mock verification
-    setTimeout(() => {
-      setIsLoading(false);
-      if (email.trim() && password.trim()) {
-        if (onSuccess) onSuccess();
-      } else {
-        setErrorMsg("Please enter a valid administrator email and password.");
+    try {
+      const res = await loginWithEmailAPI(email.trim(), password);
+      if (!res?.user?.is_staff) {
+        setErrorMsg("Access denied. Staff or administrator permissions are required.");
+        return;
       }
-    }, 600);
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Invalid administrator credentials.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <div className="auth-wrapper" id="adminLoginPage">
       <div className="auth-split-visual">
-        {onBackToStore && (
-          <button
-            type="button"
-            className="auth-store-pill"
-            onClick={onBackToStore}
-          >
-            ← Return to Storefront
-          </button>
-        )}
+        <img
+          src={bannerImage}
+          alt="Hoagy House Chicago Storefront"
+          className="auth-split-visual__img"
+          onError={(e) => {
+            if (e.currentTarget.src !== window.location.origin + DEFAULT_LOGIN_BANNER) {
+              e.currentTarget.src = DEFAULT_LOGIN_BANNER;
+            }
+          }}
+        />
+        <div className="auth-split-visual__overlay" aria-hidden="true" />
+        <div className="auth-split-visual__content">
+          <div>
+            {onBackToStore && (
+              <button
+                type="button"
+                className="auth-store-pill"
+                onClick={onBackToStore}
+              >
+                ← Return to Storefront
+              </button>
+            )}
+          </div>
+          <div className="auth-visual-caption">
+            <span className="auth-visual-badge">HOAGY HOUSE ADMIN</span>
+            <h2 className="auth-visual-title">Store Management Portal</h2>
+            <p className="auth-visual-meta">7116 S Yates Blvd, Chicago, IL 60649</p>
+          </div>
+        </div>
       </div>
 
       <div className="auth-split-pane">

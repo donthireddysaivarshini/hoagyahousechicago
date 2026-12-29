@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth, type SavedAddressItem } from "../../context/AuthContext";
+import { useLoyalty } from "../../context/LoyaltyContext";
 import {
   APIError,
   calculateCart,
+  CartLoyaltySummary,
   createCheckoutOrder,
   createHostedCheckout,
   createSavedAddress,
   getPaymentConfig,
   resolveMediaUrl,
+  saveGuestOrderNumber,
   validateCoupon,
   verifyHostedCheckout,
 } from "../../services/api";
@@ -34,14 +37,28 @@ export interface PlacedOrderData {
 interface CheckoutPageProps {
   onBackToMenu: () => void;
   onOrderSuccess: (order: PlacedOrderData) => void;
+  onNavigateAuth?: () => void;
 }
 
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onBackToMenu,
   onOrderSuccess,
+  onNavigateAuth,
 }) => {
-  const { items, subtotal, clearCart, showToast } = useCart();
-  const { user, refreshUser } = useAuth();
+  const {
+    items,
+    subtotal,
+    clearCart,
+    showToast,
+    activePromoCode,
+    setActivePromoCode,
+    rewardRedemptions,
+    removeRewardRedemption,
+    totalCount,
+  } = useCart();
+  const { user, isAuthenticated, refreshUser } = useAuth();
+  const { refreshLoyalty } = useLoyalty();
+  const [liveLoyalty, setLiveLoyalty] = useState<CartLoyaltySummary | null>(null);
 
   const [fulfillmentType, setFulfillmentType] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [customerName, setCustomerName] = useState("");
@@ -53,8 +70,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [orderNotes, setOrderNotes] = useState("");
 
+  const lastAuthedEmailRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      if (lastAuthedEmailRef.current) {
+        setCustomerName("");
+        setCustomerEmail("");
+        setCustomerPhone("");
+        setSelectedAddressId("new");
+        lastAuthedEmailRef.current = null;
+      }
+      return;
+    }
+    lastAuthedEmailRef.current = user.email || null;
     setCustomerName((prev) => prev || user.full_name || "");
     setCustomerEmail((prev) => prev || user.email || "");
     setCustomerPhone((prev) => prev || user.phone_number || "");
@@ -97,9 +125,29 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     deliveryRadiusMiles: 3.0,
   });
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [couponInput, setCouponInput] = useState("");
+  const [couponInput, setCouponInput] = useState(activePromoCode || "");
   const [appliedCoupon, setAppliedCoupon] = useState<string>("");
   const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (!activePromoCode || subtotal <= 0) return;
+    setCouponInput(activePromoCode);
+    let mounted = true;
+    validateCoupon(activePromoCode, subtotal)
+      .then((res) => {
+        if (!mounted) return;
+        setAppliedCoupon(res.code);
+        setCouponFeedback({ ok: true, msg: res.message || `Applied ${res.code}` });
+      })
+      .catch((err: any) => {
+        if (!mounted) return;
+        setAppliedCoupon("");
+        setCouponFeedback({ ok: false, msg: err?.message || `Promo ${activePromoCode} could not be applied yet.` });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [activePromoCode, subtotal]);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [livePricing, setLivePricing] = useState<{
     subtotal: number;
@@ -245,14 +293,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     (orderData: PlacedOrderData) => {
       if (typeof window !== "undefined") {
         localStorage.removeItem("hoagy_pending_clover_order");
-        localStorage.setItem("hoagy_user_email", orderData.customerEmail);
+        if (isAuthenticated) {
+          localStorage.setItem("hoagy_user_email", orderData.customerEmail);
+        } else {
+          saveGuestOrderNumber(orderData.orderId);
+        }
       }
       setPendingSession(null);
       setIsVerifyingPayment(false);
       clearCart();
+      refreshLoyalty().catch(() => {});
       onOrderSuccess(orderData);
     },
-    [clearCart, onOrderSuccess]
+    [clearCart, isAuthenticated, onOrderSuccess, refreshLoyalty]
   );
 
   // Poll backend for Clover Hosted Checkout payment completion when a local checkout tab is open
@@ -317,13 +370,23 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     [items]
   );
 
-  // Sync live tax, coupon discount, and 3-mile Chicago delivery boundary with Django
+  const apiRewardRedemptions = useMemo(
+    () =>
+      rewardRedemptions.map((r) => ({
+        rewardId: r.rewardId,
+        modifierIds: r.modifierIds || [],
+      })),
+    [rewardRedemptions]
+  );
+
+  // Sync live tax, coupon discount, loyalty points, and 3-mile Chicago delivery boundary with Django
   useEffect(() => {
-    if (items.length === 0) return;
+    if (items.length === 0 && rewardRedemptions.length === 0) return;
     let active = true;
     const timer = setTimeout(() => {
       calculateCart({
         items: apiCartItems,
+        rewardRedemptions: apiRewardRedemptions,
         fulfillmentType,
         deliveryAddress:
           fulfillmentType === "DELIVERY"
@@ -341,6 +404,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           if (!active) return;
           setDeliveryZoneError(null);
           setCheckoutError(null);
+          if (res.loyalty) setLiveLoyalty(res.loyalty);
           setBackendConfig((prev) => ({
             taxRate: typeof res.summary.taxRate === "number" ? res.summary.taxRate : prev.taxRate,
             deliveryFee:
@@ -389,21 +453,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [apiCartItems, fulfillmentType, deliveryAddress, deliveryZip, gpsCoords, appliedCoupon, items.length]);
+  }, [apiCartItems, apiRewardRedemptions, fulfillmentType, deliveryAddress, deliveryZip, gpsCoords, appliedCoupon, items.length, rewardRedemptions.length]);
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) {
       setAppliedCoupon("");
+      setActivePromoCode("");
       setCouponFeedback(null);
       return;
     }
     try {
       const res = await validateCoupon(code, subtotal);
       setAppliedCoupon(res.code);
+      setActivePromoCode(res.code);
       setCouponFeedback({ ok: true, msg: res.message || `Applied ${res.code}` });
     } catch (err: any) {
       setAppliedCoupon("");
+      setActivePromoCode("");
       setCouponFeedback({ ok: false, msg: err?.message || "Invalid coupon code." });
     }
   };
@@ -422,7 +489,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return;
+    if (items.length === 0 && rewardRedemptions.length === 0) return;
 
     const phoneDigits = getUSPhoneDigits(customerPhone);
     if (phoneDigits.length !== 10) {
@@ -442,7 +509,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         : "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649";
 
     try {
-      // 1. Validate cart & 3-mile boundary and create pending ApplicationOrder on Django
+      // 1. Validate cart & 3-mile boundary & loyalty rewards and create ApplicationOrder on Django
       const created = await createCheckoutOrder({
         customer_name: customerName,
         customer_email: customerEmail,
@@ -461,23 +528,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         coupon_code: appliedCoupon || undefined,
         order_notes: orderNotes,
         items: apiCartItems,
+        rewardRedemptions: apiRewardRedemptions,
       });
 
-      // 2. Request a Clover Hosted Checkout URL (supports Card, Google Pay, Apple Pay on Clover)
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const session = await createHostedCheckout({
-        order_id: created.orderId,
-        order_number: created.orderNumber,
-        success_url: origin.startsWith("https://")
-          ? `${origin}/confirmation?order=${encodeURIComponent(created.orderNumber)}`
-          : undefined,
-        failure_url: origin.startsWith("https://")
-          ? `${origin}/checkout?clover_status=failed&order=${encodeURIComponent(created.orderNumber)}`
-          : undefined,
-        cancel_url: origin.startsWith("https://")
-          ? `${origin}/checkout?clover_status=cancelled&order=${encodeURIComponent(created.orderNumber)}`
-          : undefined,
-      });
+      const placedItemsSnapshot = [
+        ...items,
+        ...rewardRedemptions.map((rw) => ({
+          id: `reward-${rw.rewardId}`,
+          name: `★ ${rw.name} (FREE REWARD)`,
+          quantity: 1,
+          numericPrice: rw.paidExtraPrice || 0,
+          img: rw.imageUrl,
+          selectedOptions: rw.selectedOptions || [],
+        })),
+      ];
 
       const pendingOrderData: PlacedOrderData = {
         orderId: created.orderNumber,
@@ -499,8 +563,31 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         tax: created.summary.taxAmount,
         deliveryFee: created.summary.deliveryFee,
         total: created.summary.grandTotal,
-        items: [...items],
+        items: placedItemsSnapshot,
       };
+
+      // Zero-dollar Store Pickup reward-only orders confirm immediately without Clover
+      if (created.requiresPayment === false) {
+        setIsSubmitting(false);
+        finalizePaidOrder(pendingOrderData);
+        return;
+      }
+
+      // 2. Request a Clover Hosted Checkout URL (supports Card, Google Pay, Apple Pay on Clover)
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const session = await createHostedCheckout({
+        order_id: created.orderId,
+        order_number: created.orderNumber,
+        success_url: origin.startsWith("https://")
+          ? `${origin}/confirmation?order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
+        failure_url: origin.startsWith("https://")
+          ? `${origin}/checkout?clover_status=failed&order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
+        cancel_url: origin.startsWith("https://")
+          ? `${origin}/checkout?clover_status=cancelled&order=${encodeURIComponent(created.orderNumber)}`
+          : undefined,
+      });
 
       if (typeof window !== "undefined") {
         localStorage.setItem(
@@ -542,7 +629,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
-  if (items.length === 0) {
+  if (items.length === 0 && rewardRedemptions.length === 0) {
     return (
       <div className="customer-page-container">
         <div className="customer-page-inner" style={{ textAlign: "center", padding: "80px 20px" }}>
@@ -1014,13 +1101,41 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
               </div>
 
-              {/* Card 4: Clover Hosted Checkout */}
+              {/* Card 4: Clover Hosted Checkout / $0 Reward */}
               <div className="checkout-card">
                 <h2 className="checkout-card__title">
                   <span className="checkout-card__title-num">4</span>
                   <span>Payment Method</span>
                 </h2>
 
+                {grandTotal === 0 ? (
+                  <div
+                    className="payment-gateway-box"
+                    style={{
+                      background: "#f2fbf4",
+                      borderColor: "rgba(21, 128, 61, 0.35)",
+                    }}
+                  >
+                    <div className="payment-gateway-header" style={{ marginBottom: 0 }}>
+                      <div>
+                        <strong style={{ color: "#15803d", fontSize: "0.95rem" }}>
+                          Loyalty Reward ($0.00 Order)
+                        </strong>
+                        <div style={{ fontSize: "0.82rem", color: "#365314", marginTop: "3px" }}>
+                          {fulfillmentType === "PICKUP"
+                            ? "No payment card required. Your Store Pickup reward order confirms immediately."
+                            : "Note: Free reward orders ($0.00) must use Store Pickup or include paid items/delivery."}
+                        </div>
+                      </div>
+                      <span
+                        className="payment-badge-sandbox"
+                        style={{ background: "#dcfce7", color: "#166534", borderColor: "rgba(22,101,52,0.25)" }}
+                      >
+                        Points Covered
+                      </span>
+                    </div>
+                  </div>
+                ) : (
                 <div className="payment-gateway-box">
                   <div className="payment-gateway-header">
                     <div>
@@ -1143,6 +1258,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <span>Secured by Clover Hosted Checkout (PCI compliant). Card details never touch our server.</span>
                   </div>
                 </div>
+                )}
               </div>
             </div>
 
@@ -1152,12 +1268,61 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <h3 className="checkout-card__title" style={{ marginBottom: "14px" }}>
                   <span>Order Summary</span>
                   <span style={{ fontSize: "0.85rem", color: "var(--color-gold, #ffb834)", fontWeight: 600 }}>
-                    ({items.length} {items.length === 1 ? "item" : "items"})
+                    ({totalCount} {totalCount === 1 ? "item" : "items"})
                   </span>
                 </h3>
 
                 {/* Items preview list */}
                 <div className="order-items-preview-list">
+                  {rewardRedemptions.map((rw) => (
+                    <div
+                      key={`rw-${rw.rewardId}`}
+                      className="order-preview-item"
+                      style={{
+                        background: "#f0fdf4",
+                        border: "1px solid rgba(22, 163, 74, 0.3)",
+                        borderRadius: "10px",
+                        padding: "8px 10px",
+                      }}
+                    >
+                      <img
+                        src={resolveMediaUrl(rw.imageUrl) || "/images/italian-beef-sandwich.webp"}
+                        alt={rw.name}
+                        className="order-preview-thumb"
+                      />
+                      <div className="order-preview-info">
+                        <div className="order-preview-name" style={{ color: "#166534" }}>
+                          ★ {rw.name} (FREE REWARD)
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "#15803d" }}>
+                          {rw.productName}{rw.variantName ? ` (${rw.variantName})` : ""} · Redeemed {rw.pointsRequired.toLocaleString()} pts
+                        </div>
+                        {rw.selectedOptions && rw.selectedOptions.length > 0 && (
+                          <div className="order-preview-opts">{rw.selectedOptions.join(" · ")}</div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeRewardRedemption(rw.rewardId)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: "#b91c1c",
+                            fontSize: "0.72rem",
+                            fontWeight: 700,
+                            padding: 0,
+                            marginTop: "3px",
+                            cursor: "pointer",
+                            textDecoration: "underline",
+                          }}
+                        >
+                          Remove Reward
+                        </button>
+                      </div>
+                      <div className="order-preview-price" style={{ color: "#166534" }}>
+                        {rw.paidExtraPrice && rw.paidExtraPrice > 0 ? `$${rw.paidExtraPrice.toFixed(2)}` : "$0.00 FREE"}
+                      </div>
+                    </div>
+                  ))}
                   {items.map((it) => (
                     <div key={it.id} className="order-preview-item">
                       <img src={resolveMediaUrl(it.img)} alt={it.name} className="order-preview-thumb" />
@@ -1271,6 +1436,58 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <span className="gold-val">${grandTotal.toFixed(2)}</span>
                 </div>
 
+                {/* Loyalty Points Preview / Guest Sign-In Nudge */}
+                {liveLoyalty?.isEnabled && (
+                  <div
+                    style={{
+                      margin: "10px 0 14px",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      background: isAuthenticated ? "#fff8ed" : "#fbf8f4",
+                      border: "1px solid rgba(243, 146, 0, 0.35)",
+                      fontSize: "0.8rem",
+                      color: "#4a3e34",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {isAuthenticated ? (
+                      <>
+                        <strong style={{ color: "#b85200" }}>
+                          ★ You&apos;ll earn {liveLoyalty.pointsToEarn.toLocaleString()} pts
+                        </strong>{" "}
+                        with this order!
+                        {liveLoyalty.pointsRedeemed > 0 && (
+                          <span> (Redeeming {liveLoyalty.pointsRedeemed.toLocaleString()} pts)</span>
+                        )}
+                      </>
+                    ) : (
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <span>
+                          <strong>Sign in to earn {liveLoyalty.potentialGuestPoints.toLocaleString()} points</strong> on this order!
+                        </span>
+                        {onNavigateAuth && (
+                          <button
+                            type="button"
+                            onClick={onNavigateAuth}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#b85200",
+                              fontWeight: 800,
+                              textDecoration: "underline",
+                              cursor: "pointer",
+                              padding: 0,
+                              fontSize: "0.78rem",
+                            }}
+                          >
+                            Sign In →
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Submit Order Button */}
                 <button
                   type="submit"
@@ -1278,9 +1495,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   disabled={isSubmitting || Boolean(deliveryZoneError) || Boolean(pendingSession)}
                 >
                   {isSubmitting ? (
-                    <span>Opening Clover Checkout...</span>
+                    <span>{grandTotal === 0 ? "Confirming Reward Order..." : "Opening Clover Checkout..."}</span>
                   ) : pendingSession ? (
                     <span>Waiting for Clover Payment...</span>
+                  ) : grandTotal === 0 ? (
+                    <>
+                      <span>Complete Free Reward Order</span>
+                      <span aria-hidden="true">•</span>
+                      <span>$0.00</span>
+                    </>
                   ) : (
                     <>
                       <span>Place Order &amp; Pay</span>

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
 import BurgerExplodeSection from "./BurgerExplodeSection";
 import FeaturedSection from "./FeaturedSection";
+import LoyaltyPromoSection from "../../components/loyalty/LoyaltyPromoSection";
 import { getHomepageContent, HomepageContentPayload } from "../../services/api";
 
 export interface HomePageProps {
   isActive: boolean;
   onNavigateToMenu: (categoryId?: string, subCategoryFilter?: string) => void;
+  onNavigateAccountOrAuth?: () => void;
   onOpenOrderModal?: () => void;
   onSiteSettingsLoaded?: (settings: HomepageContentPayload["siteSettings"]) => void;
 }
@@ -13,6 +15,7 @@ export interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({
   isActive,
   onNavigateToMenu,
+  onNavigateAccountOrAuth,
   onOpenOrderModal,
   onSiteSettingsLoaded,
 }) => {
@@ -45,13 +48,20 @@ export const HomePage: React.FC<HomePageProps> = ({
       <BurgerExplodeSection
         isActive={isActive}
         onOpenOrderModal={onOpenOrderModal}
+        onNavigateToMenu={onNavigateToMenu}
         heroData={cmsData?.hero}
         aboutData={cmsData?.about}
         siteSettings={cmsData?.siteSettings}
         banners={cmsData?.banners}
       />
 
-      {/* 2nd Section: Featured Signature Categories Showcase (8 Independent Cards) */}
+      {/* 2nd Section: Hoagy House Rewards Promotional Spotlight */}
+      <LoyaltyPromoSection
+        onNavigateMenu={() => onNavigateToMenu("all")}
+        onNavigateAccountOrAuth={onNavigateAccountOrAuth || (() => onNavigateToMenu("all"))}
+      />
+
+      {/* 3rd Section: Featured Signature Categories Showcase (8 Independent Cards) */}
       <FeaturedSection
         onNavigateToMenu={onNavigateToMenu}
         cards={cmsData?.homepageCategories}

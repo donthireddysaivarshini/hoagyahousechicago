@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
-import { getOrderHistory, resolveMediaUrl } from "../../services/api";
+import { getOrderHistory, getSavedGuestOrderNumbers, resolveMediaUrl } from "../../services/api";
 import { PlacedOrderData } from "../checkout/CheckoutPage";
 import "../../styles/customer-pages.css";
 
@@ -69,72 +69,116 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [apiOrders, setApiOrders] = useState<HistoricalOrder[]>([]);
   const [guestLookupQuery, setGuestLookupQuery] = useState("");
   const [submittedGuestQuery, setSubmittedGuestQuery] = useState("");
+  const [guestLookupError, setGuestLookupError] = useState<string | null>(null);
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
 
-  const savedGuestEmail =
-    typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null;
+  const guestOrderNums = !isAuthenticated ? getSavedGuestOrderNumbers() : [];
 
   const activeGuestQuery = submittedGuestQuery.trim();
-  const isOrderNumberLookup = activeGuestQuery.length > 0 && !activeGuestQuery.includes("@");
-  const effectiveEmail =
-    user?.email ||
-    currentOrder?.customerEmail ||
-    (activeGuestQuery && !isOrderNumberLookup ? activeGuestQuery : "") ||
-    savedGuestEmail ||
-    undefined;
+  const normalizePhoneDigits = (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  };
+  const guestQueryKind: "none" | "email" | "phone" | "order_number" = (() => {
+    if (!activeGuestQuery) return "none";
+    if (activeGuestQuery.includes("@")) return "email";
+    if (!/[a-zA-Z]/.test(activeGuestQuery) && normalizePhoneDigits(activeGuestQuery).length === 10) {
+      return "phone";
+    }
+    return "order_number";
+  })();
+
+  const mapApiOrder = useCallback((o: any): HistoricalOrder => ({
+    id: o.orderId || o.order_number || String(o.id),
+    rawStatus: o.status || "CONFIRMED",
+    date: o.timestamp || "",
+    status: mapBackendStatus(o.status || ""),
+    statusLabel: o.statusLabel || o.status,
+    fulfillmentType: o.fulfillmentType || o.fulfillment_type || "PICKUP",
+    destination:
+      (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
+        ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
+        : `Local Delivery: ${o.deliveryAddress || o.delivery_address || "Chicago, IL"}`,
+    couponCode: o.couponCode || undefined,
+    paymentLast4: o.paymentSummary?.cardLast4 || undefined,
+    items: (o.items || []).map((it: any) => ({
+      productId: it.productId,
+      variantId: it.variantId || undefined,
+      variantName: it.variantName || undefined,
+      name: it.name || it.item_name,
+      quantity: it.quantity || 1,
+      unitPrice:
+        typeof it.unitPrice === "number"
+          ? it.unitPrice
+          : (it.numericPrice || 0) / Math.max(1, it.quantity || 1),
+      lineTotal: it.numericPrice || 0,
+      img: it.img || "",
+      options: it.selectedOptions || [],
+      modifierIds: it.modifierIds || [],
+    })),
+    subtotal: o.subtotal || 0,
+    tax: o.tax || 0,
+    deliveryFee: o.deliveryFee || 0,
+    total: o.total || 0,
+  }), []);
 
   const fetchOrders = useCallback(async () => {
-    if (!isAuthenticated && !effectiveEmail && !isOrderNumberLookup) return;
+    if (!isAuthenticated && guestQueryKind === "none") {
+      const sessionNums = Array.from(
+        new Set([...(currentOrder?.orderId ? [currentOrder.orderId] : []), ...getSavedGuestOrderNumbers()])
+      );
+      if (sessionNums.length === 0) {
+        setApiOrders([]);
+        return;
+      }
+      setIsLoadingOrders(true);
+      try {
+        const results = await Promise.all(
+          sessionNums.map((num) => getOrderHistory(undefined, num).catch(() => []))
+        );
+        setApiOrders(results.flat().filter(Boolean).map(mapApiOrder));
+      } finally {
+        setIsLoadingOrders(false);
+      }
+      return;
+    }
+
     setIsLoadingOrders(true);
+    setGuestLookupError(null);
     try {
-      const list = isOrderNumberLookup
-        ? await getOrderHistory(undefined, activeGuestQuery)
-        : await getOrderHistory(isAuthenticated && !activeGuestQuery ? undefined : effectiveEmail);
+      let list: any[];
+      if (guestQueryKind === "phone") {
+        list = await getOrderHistory(undefined, undefined, activeGuestQuery);
+      } else if (guestQueryKind === "order_number") {
+        list = await getOrderHistory(undefined, activeGuestQuery);
+      } else if (guestQueryKind === "email") {
+        list = await getOrderHistory(activeGuestQuery);
+      } else {
+        list = await getOrderHistory();
+      }
       if (!Array.isArray(list)) return;
-      const mapped: HistoricalOrder[] = list.map((o: any) => ({
-        id: o.orderId || o.order_number || String(o.id),
-        rawStatus: o.status || "CONFIRMED",
-        date: o.timestamp || "",
-        status: mapBackendStatus(o.status || ""),
-        statusLabel: o.statusLabel || o.status,
-        fulfillmentType: o.fulfillmentType || o.fulfillment_type || "PICKUP",
-        destination:
-          (o.fulfillmentType || o.fulfillment_type) === "PICKUP"
-            ? "Store Pickup: 7116 S Yates Blvd, Chicago, IL 60649"
-            : `Local Delivery: ${o.deliveryAddress || o.delivery_address || "Chicago, IL"}`,
-        couponCode: o.couponCode || undefined,
-        paymentLast4: o.paymentSummary?.cardLast4 || undefined,
-        items: (o.items || []).map((it: any) => ({
-          productId: it.productId,
-          variantId: it.variantId || undefined,
-          variantName: it.variantName || undefined,
-          name: it.name || it.item_name,
-          quantity: it.quantity || 1,
-          unitPrice:
-            typeof it.unitPrice === "number"
-              ? it.unitPrice
-              : (it.numericPrice || 0) / Math.max(1, it.quantity || 1),
-          lineTotal: it.numericPrice || 0,
-          img: it.img || "",
-          options: it.selectedOptions || [],
-          modifierIds: it.modifierIds || [],
-        })),
-        subtotal: o.subtotal || 0,
-        tax: o.tax || 0,
-        deliveryFee: o.deliveryFee || 0,
-        total: o.total || 0,
-      }));
-      setApiOrders(mapped);
-    } catch {
-      // Preserve existing state on transient polling failure
+      setApiOrders(list.map(mapApiOrder));
+    } catch (err: any) {
+      if (guestQueryKind !== "none") {
+        setGuestLookupError(err?.message || "Could not look up orders for that search.");
+      }
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [isAuthenticated, effectiveEmail, isOrderNumberLookup, activeGuestQuery]);
+  }, [isAuthenticated, guestQueryKind, activeGuestQuery, currentOrder?.orderId, guestOrderNums.length, mapApiOrder]);
 
   const handleGuestLookupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmittedGuestQuery(guestLookupQuery.trim());
+    const cleaned = guestLookupQuery.trim();
+    if (cleaned && !cleaned.includes("@") && !/[a-zA-Z]/.test(cleaned)) {
+      const digits = normalizePhoneDigits(cleaned);
+      if (digits.length >= 6 && digits.length !== 10) {
+        setGuestLookupError("Please enter a full 10-digit US phone number (e.g. 773-891-2416), Order # (HH-...), or Email.");
+        return;
+      }
+    }
+    setGuestLookupError(null);
+    setSubmittedGuestQuery(cleaned);
   };
 
   useEffect(() => {
@@ -161,8 +205,18 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   }, [apiOrders, fetchOrders]);
 
   const liveIds = new Set(apiOrders.map((o) => o.id));
+  const shouldIncludeCurrentOrder =
+    Boolean(currentOrder) &&
+    !liveIds.has(currentOrder!.orderId) &&
+    (!activeGuestQuery ||
+      currentOrder!.orderId.toLowerCase() === activeGuestQuery.toLowerCase() ||
+      (guestQueryKind === "email" &&
+        currentOrder!.customerEmail?.toLowerCase() === activeGuestQuery.toLowerCase()) ||
+      (guestQueryKind === "phone" &&
+        normalizePhoneDigits(currentOrder!.customerPhone || "") === normalizePhoneDigits(activeGuestQuery)));
+
   const allOrders: HistoricalOrder[] = [
-    ...(currentOrder && !liveIds.has(currentOrder.orderId)
+    ...(shouldIncludeCurrentOrder && currentOrder
       ? [
           {
             id: currentOrder.orderId,
@@ -301,10 +355,30 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 id="guest-order-lookup"
                 type="text"
                 className="form-input"
-                placeholder="Enter Order # (e.g. HH-2612-U8IW) or your email"
+                placeholder="Enter Order # (HH-2612-U8IW), 10-digit phone, or email"
                 value={guestLookupQuery}
-                onChange={(e) => setGuestLookupQuery(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setGuestLookupQuery(val);
+                  if (!val.trim()) {
+                    setSubmittedGuestQuery("");
+                    setGuestLookupError(null);
+                  }
+                }}
               />
+              {guestLookupError && (
+                <p
+                  style={{
+                    color: "#b42318",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    marginTop: "6px",
+                    marginBottom: 0,
+                  }}
+                >
+                  {guestLookupError}
+                </p>
+              )}
             </div>
             <button
               type="submit"
@@ -343,7 +417,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             <p className="orders-empty-desc">
               {isAuthenticated
                 ? "Your live kitchen updates and meal receipts will appear here once you place an order."
-                : "Enter your order number (e.g. HH-2612-U8IW) or email above to check your order status."}
+                : activeGuestQuery
+                ? `No orders found for "${activeGuestQuery}". Check your Order #, 10-digit phone number, or email and try again.`
+                : "Enter your Order # (e.g. HH-2612-U8IW), phone number (e.g. 773-891-2416), or email above to check your order status."}
             </p>
             <button
               type="button"
@@ -414,13 +490,29 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     {order.items.map((item, idx) => (
                       <div key={idx} className="order-item-line">
                         <div className="order-item-left">
-                          <span className="order-item-qty">{item.quantity}×</span>
-                          <span className="order-item-title">{item.name}</span>
-                          {item.options && item.options.length > 0 && (
-                            <span className="order-item-opts">
-                              ({item.options.join(" · ")})
-                            </span>
-                          )}
+                          <img
+                            src={
+                              resolveMediaUrl(item.img) ||
+                              "/images/categories/signature-cheeseburger.webp"
+                            }
+                            alt={item.name}
+                            className="order-item-thumb"
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.src = "/images/categories/signature-cheeseburger.webp";
+                            }}
+                          />
+                          <div className="order-item-meta">
+                            <div className="order-item-headline">
+                              <span className="order-item-qty">{item.quantity}×</span>
+                              <span className="order-item-title">{item.name}</span>
+                            </div>
+                            {item.options && item.options.length > 0 && (
+                              <span className="order-item-opts">
+                                ({item.options.join(" · ")})
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="order-item-cost">
                           ${(item.unitPrice * item.quantity).toFixed(2)}

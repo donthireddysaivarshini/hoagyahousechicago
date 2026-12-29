@@ -5,6 +5,7 @@ import { HomepageContentPayload, resolveMediaUrl } from "../../services/api";
 interface BurgerExplodeSectionProps {
   isActive?: boolean;
   onOpenOrderModal?: () => void;
+  onNavigateToMenu?: (categoryId?: string, subCategoryFilter?: string) => void;
   heroData?: HomepageContentPayload["hero"];
   aboutData?: HomepageContentPayload["about"];
   siteSettings?: HomepageContentPayload["siteSettings"];
@@ -13,6 +14,7 @@ interface BurgerExplodeSectionProps {
 
 export const BurgerExplodeSection: React.FC<BurgerExplodeSectionProps> = ({
   onOpenOrderModal,
+  onNavigateToMenu,
   heroData,
   aboutData,
   siteSettings,
@@ -24,8 +26,6 @@ export const BurgerExplodeSection: React.FC<BurgerExplodeSectionProps> = ({
     heroData?.subtext ||
     "Fresh hoagies, Philly steaks, wings and fish, made to order on Chicago's South Side. 100% turkey and beef. No pork.";
   const heroImg = resolveMediaUrl(heroData?.heroImageUrl || "images/italian-beef-sandwich.webp");
-  const primaryLabel = heroData?.primary_cta_label || "Order Now";
-  const secondaryLabel = heroData?.secondary_cta_label || "Call Us";
   const phoneDisplay = siteSettings?.phone_display || "(773) 891-2416";
   const phoneHref = siteSettings?.phone_href || "7738912416";
   const trustPills =
@@ -78,13 +78,13 @@ export const BurgerExplodeSection: React.FC<BurgerExplodeSectionProps> = ({
             {/* Description Subtext */}
             <p className="burger-hero__tagline-desc">{subtext}</p>
 
-            {/* Direct Action Buttons: Order Now & Call Us */}
+            {/* Direct Action Buttons: 1st Order Online (modal) & 2nd Order Now (Our Menu) */}
             <div className="burger-hero__actions">
               <button
                 type="button"
                 className="burger-hero__cta-primary"
                 onClick={onOpenOrderModal}
-                aria-label="Order Now on DoorDash or Uber Eats"
+                aria-label="Order Online via Our Menu, DoorDash, or Uber Eats"
               >
                 <span className="burger-hero__cta-primary-icon" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -93,23 +93,26 @@ export const BurgerExplodeSection: React.FC<BurgerExplodeSectionProps> = ({
                     <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
                   </svg>
                 </span>
-                <span className="burger-hero__cta-primary-text">{primaryLabel}</span>
+                <span className="burger-hero__cta-primary-text">Order Online</span>
                 <span className="burger-hero__cta-partner-badge">DoorDash · Uber Eats</span>
               </button>
 
-              <a
-                href={`tel:${phoneHref}`}
+              <button
+                type="button"
                 className="burger-hero__cta-secondary"
-                aria-label={`Call Hoagy House at ${phoneDisplay}`}
+                onClick={() => onNavigateToMenu && onNavigateToMenu("all")}
+                aria-label="Order Now from our Hoagy House Menu"
               >
                 <span className="burger-hero__cta-secondary-icon" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                    <path d="M3 3h18v4H3z" />
+                    <path d="M3 10h18v11H3z" />
+                    <path d="M8 14h8" />
                   </svg>
                 </span>
-                <span className="burger-hero__cta-secondary-text">{secondaryLabel}</span>
-                <span className="burger-hero__cta-phone-num">{phoneDisplay}</span>
-              </a>
+                <span className="burger-hero__cta-secondary-text">Order Now</span>
+                <span className="burger-hero__cta-phone-num">Our Menu →</span>
+              </button>
             </div>
 
             {/* Quality & Dietary Guarantee Pills */}

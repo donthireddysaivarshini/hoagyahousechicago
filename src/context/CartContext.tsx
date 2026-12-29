@@ -31,6 +31,18 @@ export function buildCartLineKey(item: {
   return `${item.id}::v=${item.variantId ?? 0}::m=${mods}`;
 }
 
+export interface CartRewardRedemption {
+  rewardId: number;
+  name: string;
+  productName: string;
+  variantName?: string;
+  imageUrl: string;
+  pointsRequired: number;
+  modifierIds?: number[];
+  selectedOptions?: string[];
+  paidExtraPrice?: number;
+}
+
 interface CartContextType {
   items: CartItem[];
   addToCart: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
@@ -43,11 +55,19 @@ interface CartContextType {
   subtotal: number;
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  activePromoCode: string;
+  setActivePromoCode: (code: string) => void;
+  rewardRedemptions: CartRewardRedemption[];
+  addRewardRedemption: (reward: CartRewardRedemption, maxRewardsPerOrder?: number) => boolean;
+  removeRewardRedemption: (rewardId: number) => void;
+  clearRewardRedemptions: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const STORAGE_KEY = "hoagy_house_cart_v1";
+const PROMO_STORAGE_KEY = "hoagy_active_promo_v1";
+const REWARD_STORAGE_KEY = "hoagy_reward_redemptions_v1";
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<CartItem[]>(() => {
@@ -67,6 +87,45 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [activePromoCode, setActivePromoCodeState] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return localStorage.getItem(PROMO_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [rewardRedemptions, setRewardRedemptions] = useState<CartRewardRedemption[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem(REWARD_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(REWARD_STORAGE_KEY, JSON.stringify(rewardRedemptions));
+    } catch {
+      // ignore storage errors
+    }
+  }, [rewardRedemptions]);
+
+  const setActivePromoCode = (code: string) => {
+    const clean = code.trim().toUpperCase();
+    setActivePromoCodeState(clean);
+    try {
+      if (clean) {
+        localStorage.setItem(PROMO_STORAGE_KEY, clean);
+      } else {
+        localStorage.removeItem(PROMO_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage failure
+    }
+  };
 
   useEffect(() => {
     try {
@@ -119,13 +178,37 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearCart = () => {
     setItems([]);
+    setActivePromoCode("");
+    setRewardRedemptions([]);
   };
 
-  const totalCount = items.reduce((sum, it) => sum + it.quantity, 0);
-  const subtotal = items.reduce(
-    (sum, it) => sum + (it.numericPrice || 0) * it.quantity,
-    0
-  );
+  const addRewardRedemption = (reward: CartRewardRedemption, maxRewardsPerOrder = 1): boolean => {
+    if (rewardRedemptions.some((r) => r.rewardId === reward.rewardId)) {
+      showToast(`${reward.name} is already added to your basket.`);
+      return false;
+    }
+    if (rewardRedemptions.length >= maxRewardsPerOrder) {
+      showToast(`Only ${maxRewardsPerOrder} reward redemption is allowed per order.`);
+      return false;
+    }
+    setRewardRedemptions((prev) => [...prev, reward]);
+    showToast(`Redeemed ${reward.name} ($0.00 FREE REWARD)!`);
+    return true;
+  };
+
+  const removeRewardRedemption = (rewardId: number) => {
+    setRewardRedemptions((prev) => prev.filter((r) => r.rewardId !== rewardId));
+  };
+
+  const clearRewardRedemptions = () => {
+    setRewardRedemptions([]);
+  };
+
+  const totalCount =
+    items.reduce((sum, it) => sum + it.quantity, 0) + rewardRedemptions.length;
+  const subtotal =
+    items.reduce((sum, it) => sum + (it.numericPrice || 0) * it.quantity, 0) +
+    rewardRedemptions.reduce((sum, r) => sum + (r.paidExtraPrice || 0), 0);
 
   return (
     <CartContext.Provider
@@ -141,6 +224,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         subtotal,
         toastMessage,
         showToast,
+        activePromoCode,
+        setActivePromoCode,
+        rewardRedemptions,
+        addRewardRedemption,
+        removeRewardRedemption,
+        clearRewardRedemptions,
       }}
     >
       {children}

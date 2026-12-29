@@ -1,5 +1,6 @@
 export { HomePage } from "./home";
 export { MenuPage, MainMenuPage } from "./menu";
+export { DealsPage } from "./deals";
 export { ContactPage } from "./contact";
 export { AdminDashboard, AdminLoginPage } from "./admin";
 export { AuthPage, LoginPage, RegisterPage, ForgotPasswordPage, OtpVerificationPage } from "./auth";

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
-import { getOrderHistory } from "../../services/api";
+import { getOrderHistory, getSavedGuestOrderNumbers } from "../../services/api";
 import type { PlacedOrderData } from "../../pages/checkout/CheckoutPage";
 
 const IN_PROGRESS_STATUSES = new Set([
@@ -33,20 +33,28 @@ export const LiveStatusCartDock: React.FC<LiveStatusCartDockProps> = ({
   const { isAuthenticated } = useAuth();
   const [activeOrders, setActiveOrders] = useState<LiveOrderItem[]>([]);
 
-  const guestEmail =
-    !isAuthenticated
-      ? currentOrder?.customerEmail ||
-        (typeof window !== "undefined" ? localStorage.getItem("hoagy_user_email") : null) ||
-        undefined
-      : undefined;
+  const guestOrderNums = !isAuthenticated
+    ? Array.from(
+        new Set([...(currentOrder?.orderId ? [currentOrder.orderId] : []), ...getSavedGuestOrderNumbers()])
+      )
+    : [];
+  const hasTrackableSession = isAuthenticated || guestOrderNums.length > 0;
 
   const fetchActiveOrders = useCallback(async () => {
-    if (!isAuthenticated && !guestEmail) {
+    if (!hasTrackableSession) {
       setActiveOrders([]);
       return;
     }
     try {
-      const list = await getOrderHistory(isAuthenticated ? undefined : guestEmail);
+      let list: any[];
+      if (isAuthenticated) {
+        list = await getOrderHistory();
+      } else {
+        const results = await Promise.all(
+          guestOrderNums.map((num) => getOrderHistory(undefined, num).catch(() => []))
+        );
+        list = results.flat().filter(Boolean);
+      }
       if (!Array.isArray(list)) return;
 
       const filtered: LiveOrderItem[] = list
@@ -66,14 +74,14 @@ export const LiveStatusCartDock: React.FC<LiveStatusCartDockProps> = ({
     } catch {
       // Preserve last known state on transient network hiccup
     }
-  }, [isAuthenticated, guestEmail]);
+  }, [isAuthenticated, hasTrackableSession, guestOrderNums.join(",")]);
 
   useEffect(() => {
     fetchActiveOrders();
   }, [fetchActiveOrders, currentOrder?.orderId]);
 
   useEffect(() => {
-    if (!isAuthenticated && !guestEmail) return;
+    if (!hasTrackableSession) return;
     const onFocus = () => fetchActiveOrders();
     window.addEventListener("focus", onFocus);
 
@@ -84,10 +92,10 @@ export const LiveStatusCartDock: React.FC<LiveStatusCartDockProps> = ({
       window.removeEventListener("focus", onFocus);
       clearInterval(timer);
     };
-  }, [isAuthenticated, guestEmail, activeOrders.length, fetchActiveOrders]);
+  }, [hasTrackableSession, activeOrders.length, fetchActiveOrders]);
 
   const showCartBar = totalCount > 0 && currentView !== "checkout" && !isCartOpen;
-  const showOrderBar = activeOrders.length > 0 && !isCartOpen;
+  const showOrderBar = activeOrders.length > 0 && !isCartOpen && currentView !== "orders";
   const isVisible = showCartBar || showOrderBar;
 
   // Toggle body helper class so floating ScrollToTopButton stays above the dock

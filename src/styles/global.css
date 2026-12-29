@@ -149,13 +149,69 @@ svg {
   box-shadow: 0 6px 18px rgba(243, 146, 0, 0.5);
 }
 
-.site-header.is-sticky {
-  background: rgba(251, 248, 244, 0.95);
+.site-header__deals-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 248, 237, 0.94);
+  border: 1px solid rgba(243, 146, 0, 0.5);
+  color: #b85200;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.22s ease;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+
+.site-header__deals-btn:hover,
+.site-header__deals-btn.is-active {
+  background: linear-gradient(90deg, #f39200 0%, #e94e1b 100%);
+  border-color: transparent;
+  color: #0b0704;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(243, 146, 0, 0.42);
+}
+
+.site-header__deals-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e94e1b;
+  flex-shrink: 0;
+}
+
+.site-header__deals-btn:hover .site-header__deals-dot,
+.site-header__deals-btn.is-active .site-header__deals-dot {
+  background: #0b0704;
+}
+
+@media (max-width: 1080px) {
+  .site-header__deals-btn {
+    padding: 6px 10px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .site-header__deals-btn {
+    display: none;
+  }
+}
+
+.site-header.is-sticky,
+.site-header--subpage {
+  background: rgba(251, 248, 244, 0.96);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(28, 21, 16, 0.08);
-  box-shadow: 0 4px 20px rgba(28, 21, 16, 0.04);
+  box-shadow: 0 4px 20px rgba(28, 21, 16, 0.05);
   padding: 10px clamp(20px, 3.5vw, 56px);
+  pointer-events: auto;
 }
 
 .site-header__bar {
@@ -262,14 +318,16 @@ svg {
   box-shadow: 0 6px 20px rgba(243, 146, 0, 0.6);
 }
 
-.site-header.is-sticky .site-header__hamburger-btn {
+.site-header.is-sticky .site-header__hamburger-btn,
+.site-header--subpage .site-header__hamburger-btn {
   background: #ffffff;
   border: 1px solid rgba(28, 21, 16, 0.16);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   color: #1a130e;
 }
 
-.site-header.is-sticky .site-header__hamburger-btn:hover {
+.site-header.is-sticky .site-header__hamburger-btn:hover,
+.site-header--subpage .site-header__hamburger-btn:hover {
   background: #f39200;
   border-color: #f39200;
   color: #ffffff;
@@ -452,6 +510,48 @@ svg {
   box-shadow: 0 6px 20px rgba(243, 146, 0, 0.5);
 }
 
+.site-header__order-now-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #18120e;
+  border: 1px solid rgba(255, 184, 52, 0.55);
+  color: #fff8ee;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+.site-header__order-now-btn:hover {
+  background: #2c2018;
+  border-color: #f39200;
+  color: #ffb834;
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 6px 20px rgba(243, 146, 0, 0.35);
+}
+
+.site-header.is-sticky .site-header__order-now-btn,
+.site-header--subpage .site-header__order-now-btn {
+  background: #ffffff;
+  border: 1.5px solid #f39200;
+  color: #b85200;
+  box-shadow: 0 2px 10px rgba(243, 146, 0, 0.14);
+}
+
+.site-header.is-sticky .site-header__order-now-btn:hover,
+.site-header--subpage .site-header__order-now-btn:hover {
+  background: #fff8ed;
+  color: #8f3e00;
+}
+
 .site-header__order-icon {
   display: flex;
   align-items: center;
@@ -541,36 +641,50 @@ svg {
   width: clamp(210px, 18vw, 300px);
 }
 
-/* On Menu page, logo is sleeker to avoid competing with catalog controls */
+/* On subpages, sticky scrolled header, and Menu page, keep the emblem sleek so it never overlaps page headers */
 .site-header__brand--menu,
-.site-header.is-sticky .site-header__brand--menu {
-  width: clamp(130px, 14vw, 165px) !important;
-}
-
-/* Logo always stays proportionate, even when header is sticky / scrolled */
-.site-header.is-sticky .site-header__brand--hoagy {
-  width: clamp(210px, 18vw, 300px);
+.site-header.is-sticky .site-header__brand--menu,
+.site-header.is-sticky .site-header__brand--hoagy,
+.site-header--subpage .site-header__brand--hoagy {
+  width: clamp(120px, 10.5vw, 152px) !important;
 }
 
 @media (max-width: 768px) {
   .site-header,
-  .site-header.is-sticky {
+  .site-header.is-sticky,
+  .site-header--subpage {
     padding: 8px 12px;
   }
-  .site-header__left {
+  .site-header__bar {
     gap: 8px;
+  }
+  .site-header--home .site-header__left {
+    display: none;
+  }
+  .site-header__left {
+    flex: 0 0 auto;
+    order: -2;
+    gap: 6px;
+  }
+  .site-header__center {
+    order: -1;
+    justify-content: flex-start;
   }
   .site-header__right {
-    gap: 8px;
+    flex: 1 1 auto;
+    gap: 6px;
   }
   .site-header__back-btn {
-    padding: 7px 12px;
+    padding: 7px 10px;
     font-size: 0.76rem;
-    gap: 5px;
+    gap: 4px;
+  }
+  .site-header__back-text {
+    display: none;
   }
   .site-header__hamburger-btn {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     padding: 0;
   }
   .site-header__menu-btn {
@@ -580,34 +694,45 @@ svg {
     letter-spacing: 0.02em;
   }
   .site-header__cart-btn {
-    padding: 7px 12px;
-    font-size: 0.78rem;
+    padding: 7px 10px;
+    font-size: 0.76rem;
+  }
+  .site-header__order-btn,
+  .site-header__order-now-btn {
+    padding: 7px 11px;
+    font-size: 0.74rem;
   }
   .site-header__brand--hoagy,
-  .site-header.is-sticky .site-header__brand--hoagy {
-    width: clamp(135px, 30vw, 175px);
+  .site-header.is-sticky .site-header__brand--hoagy,
+  .site-header--subpage .site-header__brand--hoagy {
+    width: clamp(92px, 24vw, 130px) !important;
   }
   .site-header__brand--menu,
   .site-header.is-sticky .site-header__brand--menu {
-    width: clamp(95px, 20vw, 120px) !important;
+    width: clamp(82px, 20vw, 108px) !important;
   }
 }
 
 @media (max-width: 480px) {
+  .site-header,
+  .site-header.is-sticky,
+  .site-header--subpage {
+    padding: 8px 10px;
+  }
+  .site-header__right {
+    gap: 5px;
+  }
   .site-header__hamburger-btn {
     width: 30px;
     height: 30px;
     padding: 0;
   }
   .site-header__hamburger-lines {
-    width: 16px;
+    width: 15px;
     height: 11px;
   }
-  .site-header__back-text {
-    display: none;
-  }
   .site-header__back-btn {
-    padding: 7px 10px;
+    padding: 6px 8px;
     border-radius: 999px;
   }
   .site-header__menu-btn {
@@ -620,16 +745,51 @@ svg {
     display: none;
   }
   .site-header__cart-btn {
-    padding: 7px 10px;
+    padding: 6px 9px;
     border-radius: 999px;
   }
+  .site-header__order-btn,
+  .site-header__order-now-btn {
+    padding: 6px 9px;
+    font-size: 0.68rem;
+    letter-spacing: 0.01em;
+  }
   .site-header__brand--hoagy,
-  .site-header.is-sticky .site-header__brand--hoagy {
-    width: clamp(110px, 26vw, 135px);
+  .site-header.is-sticky .site-header__brand--hoagy,
+  .site-header--subpage .site-header__brand--hoagy {
+    width: clamp(78px, 21vw, 98px) !important;
   }
   .site-header__brand--menu,
   .site-header.is-sticky .site-header__brand--menu {
-    width: clamp(85px, 18vw, 105px) !important;
+    width: clamp(72px, 18vw, 90px) !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .site-header,
+  .site-header.is-sticky,
+  .site-header--subpage {
+    padding: 6px 8px;
+  }
+  .site-header__right {
+    gap: 4px;
+  }
+  .site-header__order-btn,
+  .site-header__order-now-btn {
+    padding: 5px 7px;
+    font-size: 0.64rem;
+  }
+  .site-header__cart-btn {
+    padding: 5px 8px;
+  }
+  .site-header__brand--hoagy,
+  .site-header.is-sticky .site-header__brand--hoagy,
+  .site-header--subpage .site-header__brand--hoagy {
+    width: 72px !important;
+  }
+  .site-header__hamburger-btn {
+    width: 28px;
+    height: 28px;
   }
 }
 
@@ -1930,8 +2090,32 @@ svg {
   border: 1px solid rgba(255, 48, 8, 0.22);
 }
 
+.order-modal-btn-icon-wrap--direct {
+  border: 1px solid rgba(243, 146, 0, 0.35);
+  background: #fff8ed;
+}
+
 .order-modal-btn-icon-wrap--ubereats {
   border: 1px solid rgba(6, 193, 103, 0.25);
+}
+
+.order-modal-btn--direct {
+  border-color: rgba(243, 146, 0, 0.45);
+  background: #fff9f0;
+  cursor: pointer;
+}
+
+.order-modal-btn--direct:hover {
+  border-color: #f39200;
+  background: rgba(243, 146, 0, 0.12);
+  box-shadow: 0 8px 24px rgba(243, 146, 0, 0.2);
+}
+
+.order-modal-btn-badge--direct {
+  color: #b85200;
+  background: rgba(243, 146, 0, 0.16);
+  padding: 2px 6px;
+  border-radius: 4px;
 }
 
 .order-modal-btn--doordash {
